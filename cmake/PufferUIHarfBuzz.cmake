@@ -1,17 +1,44 @@
-# Optional shaping and analytic GPU outlines. Pin the upstream implementation;
+# Optional shaping and analytic GPU outlines (vendored under vendored/harfbuzz).
 # Vulkan defaults include shaping/Slug. Core/SDL and an explicit OFF remain
-# independent and neither download nor link this dependency.
+# independent and neither build nor link this dependency.
 option(PUFFERUI_WITH_HARFBUZZ "Build HarfBuzz shaping and Slug GPU text support" ${PUFFERUI_WITH_VULKAN})
+option(PUFFERUI_USE_PREBUILT_HARFBUZZ "Reuse prebuilt HarfBuzz from out/deps/harfbuzz/<Config> when present" ON)
+set(PUFFERUI_HARFBUZZ_PREBUILT_DIR "" CACHE PATH "Override path to a prebuilt HarfBuzz install prefix")
+
 if(PUFFERUI_WITH_HARFBUZZ)
-  include(FetchContent)
-  set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-  set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
-  set(HB_BUILD_RASTER OFF CACHE BOOL "" FORCE)
-  set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
-  set(HB_BUILD_GPU ON CACHE BOOL "" FORCE)
-  set(HB_BUILD_GPU_DEMO OFF CACHE STRING "" FORCE)
-  FetchContent_Declare(pufferui_harfbuzz
-    GIT_REPOSITORY https://github.com/harfbuzz/harfbuzz.git
-    GIT_TAG 35f656a1a2bab548ea7f54a6dd3fba2b09680d14)
-  FetchContent_MakeAvailable(pufferui_harfbuzz)
+  set(_pui_hb_found OFF)
+  if(PUFFERUI_USE_PREBUILT_HARFBUZZ)
+    set(_pui_hb_cfg "${CMAKE_BUILD_TYPE}")
+    if(NOT _pui_hb_cfg)
+      set(_pui_hb_cfg "Release")
+    endif()
+    set(_pui_hb_prefix "${PUFFERUI_HARFBUZZ_PREBUILT_DIR}")
+    if(NOT _pui_hb_prefix)
+      set(_pui_hb_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/harfbuzz/${_pui_hb_cfg}")
+    endif()
+    if(EXISTS "${_pui_hb_prefix}/lib/cmake/harfbuzz/harfbuzzConfig.cmake" OR
+       EXISTS "${_pui_hb_prefix}/cmake/harfbuzzConfig.cmake")
+      find_package(harfbuzz CONFIG REQUIRED PATHS "${_pui_hb_prefix}" NO_DEFAULT_PATH)
+      if(TARGET harfbuzz::harfbuzz-gpu)
+        if(NOT TARGET harfbuzz-gpu)
+          add_library(harfbuzz-gpu INTERFACE)
+          target_link_libraries(harfbuzz-gpu INTERFACE harfbuzz::harfbuzz-gpu)
+          target_include_directories(harfbuzz-gpu INTERFACE "${_pui_hb_prefix}/include/harfbuzz")
+        endif()
+        message(STATUS "PufferUI: reusing prebuilt HarfBuzz from ${_pui_hb_prefix}")
+        set(_pui_hb_found ON)
+      endif()
+    endif()
+  endif()
+
+  if(NOT _pui_hb_found)
+    set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+    set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
+    set(HB_BUILD_RASTER OFF CACHE BOOL "" FORCE)
+    set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
+    set(HB_BUILD_GPU ON CACHE BOOL "" FORCE)
+    set(HB_BUILD_GPU_DEMO OFF CACHE STRING "" FORCE)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/vendored/harfbuzz"
+      "${CMAKE_CURRENT_BINARY_DIR}/_deps/pufferui_harfbuzz-build" EXCLUDE_FROM_ALL)
+  endif()
 endif()
