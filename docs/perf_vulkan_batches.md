@@ -195,3 +195,14 @@ dropped. Raw logs retain interrupted attempts separately; they are not counted
 as completed suites or measurements. The raw bundle includes the three reviewed
 application BMPs and immutable-reference hash receipts, without duplicating the
 multi-gigabyte historical Spiral corpus.
+
+## Follow-up: single full-layer clear for private isolation tiles
+
+Isolated SVG scene batches (`impl/vulkan_vector_batch.inl`) now issue a single
+full-attachment `vkCmdClearAttachments` region per active depth on the
+internally owned isolation layers instead of up to 16 partial tile rectangles.
+Caller targets, source images, and application partial clears remain unchanged;
+all Slug/gradient operands, render passes, blend order, and sampling footprints
+are preserved. `pui_vulkan_batch_tests` pins the single-region clear contract
+across full 96-instance batches, mixed isolated sources, partial batches,
+overlapping destinations, DPI scaling, and budget-driven layer retirement.

@@ -146,12 +146,15 @@ bool golden(bool staged, bool cache, const std::filesystem::path &directory, boo
     return true;
 }
 #if !defined(PUFFERUI_BATCH_BASELINE)
+constexpr std::string_view COMPLEX_ALT =
+    R"svg(<svg viewBox="0 0 64 64"><defs><clipPath id="c2"><rect x="6" y="6" width="52" height="52" rx="10"/></clipPath></defs><rect x="4" y="4" width="56" height="56" rx="12" fill="currentColor"/><g clip-path="url(#c2)" opacity=".65"><path d="M6 16L58 48L58 58L6 58Z" fill="#ffd166"/><circle cx="24" cy="24" r="10" fill="#118ab2" fill-opacity=".75"/></g></svg>)svg";
 struct command_capture
 {
     PFN_vkCmdCopyBuffer copy = nullptr;
     PFN_vkQueueSubmit2 submit = nullptr;
     PFN_vkCmdBeginRendering rendering = nullptr;
-    u64 copies = 0, submissions = 0, renders = 0, transferred = 0;
+    PFN_vkCmdClearAttachments clear = nullptr;
+    u64 copies = 0, submissions = 0, renders = 0, transferred = 0, clear_calls = 0, clear_rects = 0;
     bool valid = true, staged = false;
     vk_detail::device *dev = nullptr;
 };
@@ -190,6 +193,31 @@ void VKAPI_CALL on_render(VkCommandBuffer command, const VkRenderingInfo *info)
 {
     ++commands->renders;
     commands->rendering(command, info);
+}
+void VKAPI_CALL on_clear(VkCommandBuffer command, u32 attachment_count,
+                         const VkClearAttachment *attachments, u32 rect_count,
+                         const VkClearRect *rects)
+{
+    auto &c = *commands;
+    ++c.clear_calls;
+    c.clear_rects += rect_count;
+    bool matched_layer = false;
+    for (auto *layer : c.dev->paths->layers)
+    {
+        if (layer == c.dev->rendering_target)
+        {
+            matched_layer = true;
+            c.valid = c.valid && command == c.dev->frame->command && attachment_count == 1 &&
+                      attachments[0].aspectMask == VK_IMAGE_ASPECT_COLOR_BIT && rect_count == 1 &&
+                      rects[0].rect.offset.x == 0 && rects[0].rect.offset.y == 0 &&
+                      rects[0].rect.extent.width == static_cast<u32>(layer->width) &&
+                      rects[0].rect.extent.height == static_cast<u32>(layer->height) &&
+                      rects[0].baseArrayLayer == 0 && rects[0].layerCount == 1;
+            break;
+        }
+    }
+    c.valid = c.valid && matched_layer;
+    c.clear(command, attachment_count, attachments, rect_count, rects);
 }
 bool upload_regressions(bool staged, bool streaming)
 {
@@ -281,18 +309,115 @@ bool batch_pixels(bool staged)
     }
     REQUIRE(batched.clean() && immediate.clean());
     // A full batch must collapse the original 480 draws without changing upload
-    // bytes or creating new buffers on the draw path.
+    // bytes or creating new buffers on the draw path, and issue one full clear
+    // rectangle per private isolation layer (12 clears total for 6 batches x 2
+    // depths rather than 192 partial rectangles).
     const auto initial = vulkan_statistics(batched.base);
+    command_capture clear_cap{};
+    clear_cap.clear = batched.dev->vkCmdClearAttachments;
+    clear_cap.dev = batched.dev;
+    commands = &clear_cap;
+    batched.dev->vkCmdClearAttachments = on_clear;
     set_window_scale(*batched.win, 1);
     begin_frame(batched.ctx, *batched.win, 1, 1.0 / 60);
     REQUIRE(bench_scene(batched, 0));
     end_frame(batched.ctx);
+    batched.dev->vkCmdClearAttachments = clear_cap.clear;
+    commands = nullptr;
     const auto final = vulkan_statistics(batched.base);
+    REQUIRE(clear_cap.valid);
+    REQUIRE(clear_cap.clear_calls == 12 && clear_cap.clear_rects == 12);
     REQUIRE(final.draws - initial.draws == 30);
     REQUIRE(final.draw_buffer_allocations == initial.draw_buffer_allocations);
     REQUIRE(final.upload_bytes - initial.upload_bytes ==
             96 * 5 * sizeof(vk_detail::vector_instance));
     REQUIRE(batched.clean());
+    // Mixed isolated sources, partial batches, overlapping destinations, DPI
+    // changes and budget-driven layer retirement must keep one full clear
+    // region per private isolation layer and match the non-batched reference.
+    auto alt_batched = load_svg(COMPLEX_ALT);
+    auto alt_immediate = load_svg(COMPLEX_ALT);
+    REQUIRE(alt_batched && alt_immediate);
+    struct vector_guard
+    {
+        vector_handle h;
+        ~vector_guard() { destroy_vector(h); }
+    } g1{alt_batched.image}, g2{alt_immediate.image};
+    REQUIRE(ui(batched.ctx)
+                .prepare_vector(alt_batched.image, {.max_pixel_size = {64, 64},
+                                                    .max_instances = 96,
+                                                    .resource_budget_bytes = 32 * 1024 * 1024}));
+    REQUIRE(ui(immediate.ctx)
+                .prepare_vector(alt_immediate.image, {.max_pixel_size = {64, 64},
+                                                      .max_instances = 1,
+                                                      .resource_budget_bytes = 32 * 1024 * 1024}));
+    REQUIRE(vulkan_wait_idle(batched.base) && vulkan_wait_idle(immediate.base));
+    for (i32 phase = 0; phase < 3; ++phase)
+    {
+        if (phase == 2)
+        {
+            // Trigger layer replacement/retirement with a larger prepared
+            // extent under an explicit budget while retaining batched tiling.
+            REQUIRE(
+                ui(batched.ctx)
+                    .prepare_vector(batched.image, {.max_pixel_size = {96, 96},
+                                                    .max_instances = 16,
+                                                    .resource_budget_bytes = 16 * 1024 * 1024}));
+            REQUIRE(
+                ui(immediate.ctx)
+                    .prepare_vector(immediate.image, {.max_pixel_size = {96, 96},
+                                                      .max_instances = 1,
+                                                      .resource_budget_bytes = 16 * 1024 * 1024}));
+            REQUIRE(batched.dev->paths->layer_columns > 1 &&
+                    batched.dev->paths->layer_bytes <= 16 * 1024 * 1024);
+            REQUIRE(vulkan_wait_idle(batched.base) && vulkan_wait_idle(immediate.base));
+        }
+        const f32 scale = phase == 1 ? 2.0f : 1.0f;
+        command_capture mixed_cap{};
+        mixed_cap.clear = batched.dev->vkCmdClearAttachments;
+        mixed_cap.dev = batched.dev;
+        for (auto *env : {&batched, &immediate})
+        {
+            const bool is_batched = env == &batched;
+            if (is_batched)
+            {
+                commands = &mixed_cap;
+                env->dev->vkCmdClearAttachments = on_clear;
+            }
+            set_window_scale(*env->win, scale);
+            begin_frame(env->ctx, *env->win, (phase + 2) / 60.0, 1.0 / 60);
+            ui u(env->ctx);
+            const vector_handle alt = is_batched ? alt_batched.image : alt_immediate.image;
+            // Partial batch (1 instance) of primary complex source.
+            REQUIRE(u.draw_vector({16 / scale, 16 / scale, 36 / scale, 36 / scale}, env->image,
+                                  {.style = {.current_color = PALETTE[0], .opacity = .75f}}));
+            // Overlapping partial batch (5 instances) of second complex source.
+            for (usize i = 0; i < 5; ++i)
+                REQUIRE(u.draw_vector(
+                    {static_cast<f32>(28 + i * 10) / scale, static_cast<f32>(24 + i * 8) / scale,
+                     38 / scale, 38 / scale},
+                    alt, {.style = {.current_color = PALETTE[i % 2], .opacity = .8f}}));
+            // Overlapping partial batch (3 instances) back to primary source.
+            for (usize i = 0; i < 3; ++i)
+                REQUIRE(u.draw_vector(
+                    {static_cast<f32>(40 + i * 12) / scale, static_cast<f32>(32 + i * 6) / scale,
+                     42 / scale, 42 / scale},
+                    env->image, {.style = {.current_color = PALETTE[1], .opacity = .7f}}));
+            end_frame(env->ctx);
+            if (is_batched)
+            {
+                env->dev->vkCmdClearAttachments = mixed_cap.clear;
+                commands = nullptr;
+            }
+            auto &pixels = is_batched ? a : b;
+            REQUIRE(env->base->read_pixels(env->surface->scene_target(), 0, 0, 512, 512,
+                                           pixels.data()));
+        }
+        REQUIRE(mixed_cap.valid);
+        REQUIRE(mixed_cap.clear_calls == 6 && mixed_cap.clear_rects == 6);
+        REQUIRE(a == b);
+    }
+    REQUIRE(batched.clean() && immediate.clean());
     // The tile reservation must honor actual Vulkan image alignment and fall
     // back to fewer tiles when a larger prepared extent consumes the budget.
     REQUIRE(ui(batched.ctx)

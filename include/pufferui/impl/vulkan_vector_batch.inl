@@ -55,24 +55,26 @@ bool native_vectors::draw_scenes()
     {
         dev.set_target(layers[depth]);
         dev.set_clip(nullptr);
-        VkClearRect regions[SCENE_BATCH]{};
-        u32 count = 0;
+        bool active = false;
         for (usize i = 0; i < scene_count; ++i)
         {
             const auto roi = group_rois[depth][i];
             if (roi.w <= 0 || roi.h <= 0) continue;
             if (roi.w > layer_side || roi.h > layer_side) return false;
-            const auto offset = tile(i);
-            regions[count++] = {{{static_cast<i32>(offset.x), static_cast<i32>(offset.y)},
-                                 {static_cast<u32>(roi.w), static_cast<u32>(roi.h)}},
-                                0,
-                                1};
+            active = true;
         }
-        if (!count) return true;
+        if (!active) return true;
         if (!dev.start_rendering(layers[depth])) return false;
         VkClearAttachment attachment{};
         attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        dev.vkCmdClearAttachments(dev.frame->command, 1, &attachment, count, regions);
+        // Clear the complete internally owned isolation layer once rather than
+        // issuing up to SCENE_BATCH partial clear rectangles per depth.
+        const VkClearRect region{
+            {{0, 0},
+             {static_cast<u32>(layers[depth]->width), static_cast<u32>(layers[depth]->height)}},
+            0,
+            1};
+        dev.vkCmdClearAttachments(dev.frame->command, 1, &attachment, 1, &region);
         layers[depth]->last_use = dev.next_serial;
         ++layers[depth]->revision;
         return true;
