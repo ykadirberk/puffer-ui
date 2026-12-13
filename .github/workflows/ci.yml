@@ -31,6 +31,9 @@ jobs:
         shell: pwsh
         run: tools/check_tutorial.ps1
 
+      - name: Repository invariants
+        run: python tools/check_invariants.py
+
       - name: Python tool regressions
         run: python -m unittest discover -s tests -p "test_*tools.py"
 

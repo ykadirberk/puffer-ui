@@ -42,15 +42,10 @@
 - One context per thread (the current-context slot is `thread_local`).
 - Identity is explicit: `_id` literals, `id_child`, `u.local`. No
   label-derived IDs (rejected permanently).
-- The component convention (see the plan's components phase) is the way new
-  reusable widgets are added; the definition-of-done checklist lives in the
-  plan.
-
-## The plan
-
-Work is sequenced in `~/.opencode/plan/pufferui-roadmap.md` (phases,
-standing decisions, per-phase deliverables). Read it before starting; update
-it when something lands.
+- The component convention (`docs/components.md`) is the way new reusable
+  widgets are added.
+- Run `python tools/check_invariants.py` (also run by `tools/run_tests.py` and
+  CI) to verify mechanically enforced library invariants.
 
 ## Performance changes
 

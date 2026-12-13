@@ -17,9 +17,8 @@ eşitliği korunur; mevcut SDL renderer varsayılan kalır. VMA yerine upload pa
 alt ayırıcısı, image'larda explicit dedicated allocation kullanılıyor; farklı
 graphics/present family belgelenmiş unsupported sonuçtur. V5 GPU preprocessing
 ölçümle gerekçelendirilmeden uygulanmayacak.
-Uygulama sırası, bağımlılıklar ve çıkış kapıları tek plan olan
-`~/.opencode/plan/pufferui-roadmap.md` içindeki Vulkan önerisi bölümündedir.
-Bu belge o planın teknik sözleşmesini tanımlar.
+Bu belge ilk Vulkan önerisinin teknik tasarım sözleşmesini korur; güncel durum
+[vulkan.md](vulkan.md) ve [vulkan_qualification.md](vulkan_qualification.md) içindedir.
 
 ## 1. Karar ve kapsam
 

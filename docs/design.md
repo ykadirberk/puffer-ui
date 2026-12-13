@@ -1,8 +1,7 @@
 # PufferUI — design overview
 
-A one-page orientation for contributors. The long-form history lives in the
-plan (`~/.opencode/plan/pufferui-roadmap.md`); this is the architecture as
-it stands.
+A one-page orientation for contributors describing the architecture as it
+stands.
 
 ## The substrate: rect-cutting
 

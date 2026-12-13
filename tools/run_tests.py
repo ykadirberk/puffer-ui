@@ -170,6 +170,7 @@ def main():
     suite("pui_vector_tests", "vector resource and renderer regressions")
     suite("pui_showcase_tests", "showcase regressions")
     suite("pui_pump_tests", "pump tests (SDL event routing)")
+    r.step("Repository invariants", [sys.executable, os.path.join(ROOT, "tools", "check_invariants.py")])
     r.step("Python tool regressions", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*tools.py"])
     for case in vulkan_cases:
         title = "Vulkan " + " ".join([case["target"], *case["args"]])
