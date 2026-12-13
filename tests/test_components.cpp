@@ -594,12 +594,28 @@ PUI_TEST(test_theme_lerp_slots)
     b.menu.bg = {255, 255, 255, 255};
     b.menu.blur = a.menu.blur + 20.0f;
     b.titlebar.height = a.titlebar.height + 10.0f;
+    b.card.radius = a.card.radius + 8.0f;
+    b.scrollbar.thickness = a.scrollbar.thickness + 6.0f;
+    b.radio.size = a.radio.size + 6.0f;
+    b.segmented.radius = a.segmented.radius + 8.0f;
+    b.accordion.header_h = a.accordion.header_h + 10.0f;
+    b.drawer.radius = a.drawer.radius + 8.0f;
+    b.section.title_h = a.section.title_h + 10.0f;
     b.text_gamma = a.text_gamma + 1.0f;
     a.titlebar.bg = some(color{0, 0, 0, 255});
     b.titlebar.bg = some(color{200, 0, 0, 255});
 
     const theme mid = theme_lerp(a, b, 0.5f);
     CHECK(mid.titlebar.height > a.titlebar.height && mid.titlebar.height < b.titlebar.height);
+    CHECK(mid.card.radius > a.card.radius && mid.card.radius < b.card.radius);
+    CHECK(mid.scrollbar.thickness > a.scrollbar.thickness &&
+          mid.scrollbar.thickness < b.scrollbar.thickness);
+    CHECK(mid.radio.size > a.radio.size && mid.radio.size < b.radio.size);
+    CHECK(mid.segmented.radius > a.segmented.radius && mid.segmented.radius < b.segmented.radius);
+    CHECK(mid.accordion.header_h > a.accordion.header_h &&
+          mid.accordion.header_h < b.accordion.header_h);
+    CHECK(mid.drawer.radius > a.drawer.radius && mid.drawer.radius < b.drawer.radius);
+    CHECK(mid.section.title_h > a.section.title_h && mid.section.title_h < b.section.title_h);
     CHECK(mid.text_gamma > a.text_gamma && mid.text_gamma < b.text_gamma);
     CHECK(mid.titlebar.bg.set && mid.titlebar.bg.value.r > 0 && mid.titlebar.bg.value.r < 200);
     CHECK(mid.switch_ctrl.track_on.r > a.switch_ctrl.track_on.r &&

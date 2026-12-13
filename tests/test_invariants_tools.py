@@ -108,6 +108,27 @@ class InvariantsTests(unittest.TestCase):
             self.assertTrue(any("[atomic-selftest]" in e for e in errs), errs)
             self.assertTrue(any("[stale-doc-path]" in e for e in errs), errs)
 
+    def test_catches_missing_theme_lerp_slot_and_test(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            make_minimal_valid_repo(r)
+            (r / "include" / "pufferui" / "pufferui.h").write_text(
+                "#pragma once\nnamespace pui {\n"
+                "struct foo_style { float x = 1.0f; };\n"
+                "struct theme {\n    foo_style foo{};\n};\n"
+                "inline theme theme_lerp(const theme &a, const theme &b, float t)\n{\n    return a;\n}\n"
+                "namespace comp {\nstruct demo_props { uiid id = 0; };\n} // namespace comp\n}\n"
+                "#if defined(PUFFERUI_IMPLEMENTATION)\n#include \"impl/core.inl\"\n#endif\n",
+                encoding="utf-8",
+            )
+            (r / "tests" / "test_components.cpp").write_text(
+                "#include <pufferui/pufferui.h>\nPUI_TEST(test_theme_lerp_slots)\n{\n    int ok = 1;\n}\n",
+                encoding="utf-8",
+            )
+            errs = MOD.check_repo(r)
+            self.assertTrue(any("[theme-lerp]" in e for e in errs), errs)
+            self.assertTrue(any("[theme-lerp-test]" in e for e in errs), errs)
+
 
 if __name__ == "__main__":
     unittest.main()

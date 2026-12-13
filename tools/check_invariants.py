@@ -13,6 +13,8 @@ Checks:
   8. Interactive pui::comp *_props structs declare an explicit `uiid id` field (no label-derived IDs).
   9. No stale personal roadmap paths (~/.opencode/) in tracked documentation.
  10. Example/tutorial sources read frame state through `ui` accessors rather than mutable `context` fields.
+ 11. Every `*_style` slot member on `struct theme` in include/pufferui/pufferui.h is interpolated
+     in `theme_lerp(...)` and exercised in `test_theme_lerp_slots` (tests/test_components.cpp).
 
 Exit code 0 on pass, 1 on any invariant violation.
 """
@@ -212,6 +214,32 @@ def check_repo(root: Path) -> list[str]:
                     f"context fields: {line.strip()}"
                 )
 
+    # 11. Every *_style slot on `struct theme` is interpolated in `theme_lerp` and tested in
+    # `test_theme_lerp_slots` (prevents forgotten theme_lerp slots seen in agent ablations).
+    if header.is_file():
+        htext = header.read_text(encoding="utf-8", errors="replace")
+        tm = re.search(r"\bstruct\s+theme\s*\{(.*?)\n\};", htext, re.S)
+        lm = re.search(r"\binline\s+theme\s+theme_lerp\s*\([^)]*\)\s*\{(.*?)\n\}", htext, re.S)
+        if tm and lm:
+            theme_body, lerp_body = tm.group(1), lm.group(1)
+            slots = re.findall(r"\b[a-z0-9_]+_style\s+([a-z0-9_]+)\s*(?:\{\}|=[^;]+)?\s*;", theme_body)
+            comp_test = root / "tests" / "test_components.cpp"
+            lerp_test_body = ""
+            if comp_test.is_file():
+                ct = comp_test.read_text(encoding="utf-8", errors="replace")
+                ltm = re.search(r"PUI_TEST\s*\(\s*test_theme_lerp_slots\s*\)\s*\{(.*?)\n\}", ct, re.S)
+                if ltm:
+                    lerp_test_body = ltm.group(1)
+            for slot in slots:
+                if not re.search(rf"\b{re.escape(slot)}\.", lerp_body):
+                    errors.append(
+                        f"[theme-lerp] include/pufferui/pufferui.h: theme::{slot} is not interpolated in theme_lerp()"
+                    )
+                if lerp_test_body and not re.search(rf"\b{re.escape(slot)}\.", lerp_test_body):
+                    errors.append(
+                        f"[theme-lerp-test] tests/test_components.cpp: theme::{slot} missing from test_theme_lerp_slots"
+                    )
+
     return errors
 
 
@@ -225,7 +253,7 @@ def main() -> int:
             print(err, file=sys.stderr)
         print(f"invariant check FAILED: {len(errors)} violation(s)", file=sys.stderr)
         return 1
-    print("all PufferUI invariants passed (10 checks)")
+    print("all PufferUI invariants passed (11 checks)")
     return 0
 
 

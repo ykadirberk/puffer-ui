@@ -22,10 +22,9 @@ remain design notes. A planned interface is not an available API.
   `shaped_glyph{cp, kern_in}` per glyph; `set_text_shaper(ctx, shaper)`
   installs one (nullptr = built-in: codepoint by codepoint with stb's kerning
   pairs). Measuring and drawing share the one layout it produces.
-- Decision (2026-10-14): no HarfBuzz in the library. An app that needs complex
-  scripts can wrap a shaping engine of its choice in a `text_shaper`; editing
-  still maps carets codepoint by codepoint, so such a shaper should emit one
-  glyph per input codepoint.
+- Optional shaping backend: vendored HarfBuzz + Slug GPU text (`PUFFERUI_WITH_HARFBUZZ`,
+  see `docs/harfbuzz.md`) is built in for Vulkan targets; core/SDL builds remain
+  HarfBuzz-free and apps can still plug a custom `text_shaper`.
 - Why now: stb supports GPOS pair kerning, but has no BiDi/RTL or ligatures.
   Ordered glyph fallback is implemented separately. A shaping backend (HarfBuzz or a
   built-in subset) becomes a drop-in behind the interface.

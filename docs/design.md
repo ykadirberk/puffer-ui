@@ -72,8 +72,9 @@ directly — see `docs/model_view.md`. No intent queues.
 ## Text
 
 stb_truetype rasterization into 1024² atlas pages (spilling to new pages
-when full), UTF-8 decode, kerning via stb's GPOS/`kern` support, no shaping
-(a deliberately deferred seam; see `docs/seams.md`).
+when full), UTF-8 decode, kerning via stb's GPOS/`kern` support, and optional
+HarfBuzz shaping + Slug GPU outlines on Vulkan (`docs/harfbuzz.md`; custom
+shapers via `text_shaper`, see `docs/seams.md`).
 
 Window layout is logical. Geometry and scissors scale at the renderer boundary;
 glyphs rasterize at `window::scale` with logical advances. An ordered, copied
@@ -99,10 +100,9 @@ fatal, stops in every build.
 
 - **File layout.** `include/pufferui/pufferui.h` is the declaration section
   (what users read) plus the `PUFFERUI_IMPLEMENTATION` block, which is now a
-  list of `#include "impl/<slice>.inl"` lines inside one `namespace pui`. The
-  slices (`core_state`, `draw_context`, `input_interact`, `layout_text`,
-  `dock_style`, `widgets`, `components`, `chrome_scroll`, `typed_inputs`,
-  `draw_primitives`, `sdl3`) are plain text cuts at section banners, in order.
+  list of `#include "impl/<slice>.inl"` lines inside one `namespace pui` (see
+  the `PUFFERUI_IMPLEMENTATION` block in `include/pufferui/pufferui.h` for the
+  exact slice list and order).
   The contract is unchanged: one TU defines `PUFFERUI_IMPLEMENTATION`.
   `tools/amalgamate.ps1` rebuilds the single-file header (verified at the
   split to be byte-identical to the pre-split header).
