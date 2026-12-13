@@ -62,6 +62,39 @@ inline rhi::DeviceType map_api(slang_rhi_api api)
     }
 }
 
+inline rhi::Format choose_surface_format(rhi::ISurface *surf)
+{
+    if (!surf) return rhi::Format::Undefined;
+    const rhi::SurfaceInfo &info = surf->getInfo();
+    // PufferUI shades and blends in sRGB-encoded UNORM space (matching SDL3 and
+    // the native Vulkan backend). Leaving the swapchain format undefined lets
+    // SlangRHI pick *_Srgb, which double-gamma-encodes the UI on present.
+    const rhi::Format preferred[] = {
+        rhi::Format::RGBA8Unorm,
+        rhi::Format::BGRA8Unorm,
+        rhi::Format::BGRX8Unorm,
+    };
+    for (rhi::Format want : preferred)
+    {
+        for (uint32_t i = 0; i < info.formatCount; ++i)
+        {
+            if (info.formats && info.formats[i] == want) return want;
+        }
+    }
+    return info.preferredFormat;
+}
+
+inline void configure_surface(rhi::ISurface *surf, i32 w, i32 h, bool vsync)
+{
+    if (!surf || w <= 0 || h <= 0) return;
+    rhi::SurfaceConfig cfg{};
+    cfg.format = choose_surface_format(surf);
+    cfg.width = static_cast<uint32_t>(w);
+    cfg.height = static_cast<uint32_t>(h);
+    cfg.vsync = vsync;
+    surf->configure(cfg);
+}
+
 #if defined(PUFFERUI_ENABLE_SDL3)
 inline rhi::WindowHandle sdl_window_handle(void *window)
 {
@@ -884,14 +917,7 @@ struct device : render_device
             delete s;
             return nullptr;
         }
-        if (s->swapchain && w > 0 && h > 0)
-        {
-            rhi::SurfaceConfig cfg{};
-            cfg.width = static_cast<uint32_t>(w);
-            cfg.height = static_cast<uint32_t>(h);
-            cfg.vsync = s->vsync;
-            s->swapchain->configure(cfg);
-        }
+        if (s->swapchain && w > 0 && h > 0) configure_surface(s->swapchain.get(), w, h, s->vsync);
         surfaces.push_back(s);
         return s;
     }
@@ -1001,14 +1027,7 @@ inline void surface::resize()
         scene = dev->make_texture(width, height, true, nullptr);
         if (dev->active_surface == this) dev->current_target_ = scene;
     }
-    if (swapchain)
-    {
-        rhi::SurfaceConfig cfg{};
-        cfg.width = static_cast<uint32_t>(width);
-        cfg.height = static_cast<uint32_t>(height);
-        cfg.vsync = vsync;
-        swapchain->configure(cfg);
-    }
+    if (swapchain) configure_surface(swapchain.get(), width, height, vsync);
 }
 
 inline void surface::present()
