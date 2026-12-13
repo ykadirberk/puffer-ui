@@ -35,6 +35,7 @@ chapter 2 explains what that means.
 | 9 | [Where next](09-where-next.md) | exercises, a cheat sheet, common pitfalls | — |
 | 10 | [Vulkan without shorthand](10-vulkan-without-shorthand.md) | own the SDL host, native renderer, fonts, frame loop and teardown | `vulkan_manual` |
 | 11 | [SVG and paths](11-svg-and-paths.md) | load a Material Icon SVG, draw C++ paths and manage Vulkan resource lifetime | `vector_manual` |
+| 12 | [Switching backends](12-switching-backends.md) | swap SDL3, Vulkan, and SlangRHI (D3D12/Vulkan/D3D11) Dear ImGui-style, plus prebuilt SDL3 | `backends_manual` |
 
 Every program is a real file under [`examples/tutorial/`](../../examples/tutorial/),
 built by the project's CMake and run by CI (`--selftest`). The code blocks in the

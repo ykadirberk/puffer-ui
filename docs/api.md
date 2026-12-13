@@ -121,6 +121,21 @@ is public; the implementation lives behind `PUFFERUI_IMPLEMENTATION`.
 - `bool is_vulkan_device(render_device *device);`
 - `render_device *create_sdl3_vulkan_device(const vulkan_device_opts &opts = {});`
 - `render_surface *create_vulkan_surface(render_device *device, const vulkan_surface_opts &opts = {});`
+- `render_device *create_slang_rhi_device(const slang_rhi_device_opts &opts = {});`
+- `void destroy_slang_rhi_device(render_device *device);`
+- `bool is_slang_rhi_device(render_device *device);`
+- `render_device *create_sdl3_slang_rhi_device(const slang_rhi_device_opts &opts = {});`
+- `render_surface *create_slang_rhi_surface(render_device *device, const slang_rhi_surface_opts &opts = {});`
+- `const char *slang_rhi_device_name(render_device *device);`
+- `bool slang_rhi_wait_idle(render_device *device);`
+- `const char *renderer_backend_name(renderer_backend b);`
+- `const char *slang_rhi_api_name(slang_rhi_api api);`
+- `bool renderer_backend_available(renderer_backend b);`
+- `bool parse_renderer_backend(int argc, char **argv, renderer_backend &backend, slang_rhi_api *rhi_api = nullptr);`
+- `void destroy_render_device(render_device *device);`
+- `u64 sdl3_window_flags_for(renderer_backend backend);`
+- `bool sdl3_backend_init(sdl3_backend_handle &out, void *sdl_window, const sdl3_backend_opts &opts = {});`
+- `void sdl3_backend_shutdown(sdl3_backend_handle &h);`
 - `bool sdl3_route(context *c, void *sdl_event);`
 - `bool sdl3_pump(context *c);`
 - `clipboard *sdl3_system_clipboard();`

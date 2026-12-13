@@ -1080,38 +1080,37 @@ bool sdl3_app_init(sdl3_app &a, const char *title, i32 w, i32 h, int argc, char 
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return false;
 
-    const SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE |
-                                  (a.hidden ? SDL_WINDOW_HIDDEN : static_cast<SDL_WindowFlags>(0));
-    a.sdl_window =
-        SDL_CreateWindow(title, w, h,
-                         flags | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                             (a.use_vulkan ? SDL_WINDOW_VULKAN : static_cast<SDL_WindowFlags>(0)));
+    const renderer_backend active =
+        (a.backend == renderer_backend::SDL3 && a.use_vulkan) ? renderer_backend::VULKAN
+                                                              : a.backend;
+    a.backend = active;
+    a.use_vulkan = (active == renderer_backend::VULKAN);
+
+    const SDL_WindowFlags flags =
+        SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE |
+        static_cast<SDL_WindowFlags>(sdl3_window_flags_for(active)) |
+        (a.hidden ? SDL_WINDOW_HIDDEN : static_cast<SDL_WindowFlags>(0));
+    a.sdl_window = SDL_CreateWindow(title, w, h, flags);
     if (!a.sdl_window)
     {
         SDL_Quit();
         return false;
     }
-    if (!a.use_vulkan)
-        a.sdl_renderer =
-            SDL_CreateRenderer(static_cast<SDL_Window *>(a.sdl_window), a.renderer_name);
-    if (!a.use_vulkan && !a.sdl_renderer)
+    sdl3_backend_handle gpu{};
+    sdl3_backend_opts bopts{};
+    bopts.backend = active;
+    bopts.sdl_renderer_name = a.renderer_name;
+    bopts.vulkan = a.vulkan;
+    bopts.slang_rhi = a.slang_rhi;
+    if (!sdl3_backend_init(gpu, a.sdl_window, bopts))
     {
         SDL_DestroyWindow(static_cast<SDL_Window *>(a.sdl_window));
         a.sdl_window = nullptr;
         SDL_Quit();
         return false;
     }
-    a.device =
-        a.use_vulkan ? create_sdl3_vulkan_device(a.vulkan) : create_sdl3_device(a.sdl_renderer);
-    if (!a.device)
-    {
-        SDL_DestroyRenderer(static_cast<SDL_Renderer *>(a.sdl_renderer));
-        a.sdl_renderer = nullptr;
-        SDL_DestroyWindow(static_cast<SDL_Window *>(a.sdl_window));
-        a.sdl_window = nullptr;
-        SDL_Quit();
-        return false;
-    }
+    a.sdl_renderer = gpu.sdl_renderer;
+    a.device = gpu.device;
     a.surface = a.device->create_surface(static_cast<SDL_Window *>(a.sdl_window));
     a.ctx = a.surface ? create_context(a.device, a.surface) : nullptr;
     // The client in desktop coordinates from the start: an app that places
@@ -1127,7 +1126,7 @@ bool sdl3_app_init(sdl3_app &a, const char *title, i32 w, i32 h, int argc, char 
     {
         if (a.ctx) destroy_context(a.ctx);
         a.ctx = nullptr;
-        destroy_sdl3_device(a.device);
+        destroy_render_device(a.device);
         a.device = nullptr;
         a.surface = nullptr;
         SDL_DestroyRenderer(static_cast<SDL_Renderer *>(a.sdl_renderer));
@@ -1377,7 +1376,7 @@ void sdl3_app_shutdown(sdl3_app &a)
         if (a.ctx->window_count == before) break; // refused (a frame is open)
     }
     if (a.ctx) destroy_context(a.ctx);
-    if (a.device) destroy_sdl3_device(a.device);
+    if (a.device) destroy_render_device(a.device);
     if (a.sdl_renderer) SDL_DestroyRenderer(static_cast<SDL_Renderer *>(a.sdl_renderer));
     if (a.sdl_window) SDL_DestroyWindow(static_cast<SDL_Window *>(a.sdl_window));
     SDL_Quit();

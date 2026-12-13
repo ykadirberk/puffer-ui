@@ -4,13 +4,14 @@ function(pui_sdl_d3d11_buffer_overlay)
   if(NOT WIN32 OR NOT TARGET SDL3-static OR NOT SDL_RENDER_D3D11)
     return()
   endif()
-  set(original "${PROJECT_SOURCE_DIR}/vendored/SDL/src/render/direct3d11/SDL_render_d3d11.c")
-  set(replacement "${PROJECT_SOURCE_DIR}/src/sdl_d3d11_buffer.inl")
+  get_filename_component(_pui_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
+  set(original "${_pui_root}/vendored/SDL/src/render/direct3d11/SDL_render_d3d11.c")
+  set(replacement "${_pui_root}/src/sdl_d3d11_buffer.inl")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}" "${replacement}"
-      "${PROJECT_SOURCE_DIR}/src/sdl_d3d11_geometry.inl"
-      "${PROJECT_SOURCE_DIR}/src/sdl_d3d11_arena.inl"
-      "${PROJECT_SOURCE_DIR}/src/sdl_d3d11_draw.inl"
-      "${PROJECT_SOURCE_DIR}/src/sdl_d3d11_buffer.h")
+      "${_pui_root}/src/sdl_d3d11_geometry.inl"
+      "${_pui_root}/src/sdl_d3d11_arena.inl"
+      "${_pui_root}/src/sdl_d3d11_draw.inl"
+      "${_pui_root}/src/sdl_d3d11_buffer.h")
   file(READ "${original}" source)
   string(REPLACE "\r\n" "\n" source "${source}")
   # Geometry records also affect dispatch and renderer-owned upload state.
@@ -44,7 +45,7 @@ function(pui_sdl_d3d11_buffer_overlay)
   set(generated "${CMAKE_CURRENT_BINARY_DIR}/pufferui-sdl/SDL_render_d3d11.c")
   file(CONFIGURE OUTPUT "${generated}" CONTENT "${prefix}${function_source}${suffix}" @ONLY)
   set_source_files_properties("${generated}" TARGET_DIRECTORY SDL3-static PROPERTIES
-      INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/vendored/SDL/src/render/direct3d11")
+      INCLUDE_DIRECTORIES "${_pui_root}/src;${_pui_root}/vendored/SDL/src/render/direct3d11")
   get_target_property(sources SDL3-static SOURCES)
   set(found OFF)
   set(patched_sources)

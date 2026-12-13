@@ -2076,6 +2076,75 @@ struct vulkan_surface_opts
 };
 render_surface *create_vulkan_surface(render_device *device, const vulkan_surface_opts &opts = {});
 
+// Optional SlangRHI renderer (D3D12 / Vulkan / D3D11 / Metal / WGPU / CPU).
+// Compiled only when PUFFERUI_ENABLE_SLANG_RHI is defined; the declaration
+// section stays free of Slang/SlangRHI headers.
+enum class slang_rhi_api : u8
+{
+    AUTO, // platform default (D3D12 on Windows, Metal on macOS, Vulkan on Linux)
+    D3D12,
+    VULKAN,
+    D3D11,
+    METAL,
+    WGPU,
+    CPU
+};
+struct slang_rhi_device_opts
+{
+    slang_rhi_api api = slang_rhi_api::AUTO;
+    bool validation = false;
+    bool vsync = true;
+};
+struct slang_rhi_surface_opts
+{
+    void *window = nullptr; // nullptr creates an offscreen surface
+    i32 width = 640, height = 480;
+};
+render_device *create_slang_rhi_device(const slang_rhi_device_opts &opts = {});
+void destroy_slang_rhi_device(render_device *device);
+bool is_slang_rhi_device(render_device *device);
+render_device *create_sdl3_slang_rhi_device(const slang_rhi_device_opts &opts = {});
+render_surface *create_slang_rhi_surface(render_device *device,
+                                         const slang_rhi_surface_opts &opts = {});
+const char *slang_rhi_device_name(render_device *device);
+bool slang_rhi_wait_idle(render_device *device);
+
+// Unified renderer backend switching (Dear ImGui-style orthogonal split:
+// platform window/input host stays identical while renderer backend swaps).
+enum class renderer_backend : u8
+{
+    SDL3,      // SDL_Renderer (default)
+    VULKAN,    // Native PufferUI Vulkan 1.3 (+ optional HarfBuzz/Slug)
+    SLANG_RHI  // SlangRHI (D3D12 / Vulkan / D3D11 / Metal / WGPU / CPU)
+};
+const char *renderer_backend_name(renderer_backend b);
+const char *slang_rhi_api_name(slang_rhi_api api);
+bool renderer_backend_available(renderer_backend b);
+// Parses `--backend <sdl3|vulkan|slang-rhi|slang-d3d12|slang-vulkan|slang-d3d11|slang-metal|
+// slang-wgpu|slang-cpu>` (or `--backend=<...>`). Returns true when a valid flag was matched.
+bool parse_renderer_backend(int argc, char **argv, renderer_backend &backend,
+                            slang_rhi_api *rhi_api = nullptr);
+void destroy_render_device(render_device *device);
+
+// Manual Dear ImGui-style SDL3 platform + pluggable renderer backend helpers.
+struct sdl3_backend_opts
+{
+    renderer_backend backend = renderer_backend::SDL3;
+    const char *sdl_renderer_name = nullptr; // SDL3 only: e.g. "software", "direct3d11"
+    vulkan_device_opts vulkan{};             // VULKAN only
+    slang_rhi_device_opts slang_rhi{};       // SLANG_RHI only
+};
+struct sdl3_backend_handle
+{
+    renderer_backend backend = renderer_backend::SDL3;
+    void *sdl_renderer = nullptr;    // SDL_Renderer* (SDL3 backend only)
+    render_device *device = nullptr; // owned; released by sdl3_backend_shutdown
+};
+u64 sdl3_window_flags_for(renderer_backend backend);
+bool sdl3_backend_init(sdl3_backend_handle &out, void *sdl_window,
+                       const sdl3_backend_opts &opts = {});
+void sdl3_backend_shutdown(sdl3_backend_handle &h);
+
 // One-call SDL event routing (the SDL3 glue above): feeds every event to the
 // right window (mouse, left+right buttons, wheel, keys with mods, text input,
 // IME preedit, focus, move/resize) and keeps window clients in sync with SDL.
@@ -2127,8 +2196,10 @@ struct sdl3_app
     bool hidden = false;                 // create the window hidden (offscreen tests)
     const char *renderer_name = nullptr; // "software" pins the software renderer
     const char *asset_dir = nullptr;     // font root; defaults to PUFFERUI_ASSET_DIR
-    bool use_vulkan = false;             // opt-in native Vulkan, not SDL_Renderer
+    renderer_backend backend = renderer_backend::SDL3;
+    bool use_vulkan = false;             // legacy shorthand for backend = renderer_backend::VULKAN
     vulkan_device_opts vulkan{};
+    slang_rhi_device_opts slang_rhi{};
     // Opt-in idle sleep: when true and the library has nothing animating, the
     // pump waits for events instead of spinning at vsync (tools/editors on
     // laptops). Apps that animate OUTSIDE the library (their own clocks,
@@ -3999,6 +4070,10 @@ i32 violation_count(context *c);
 #if defined(PUFFERUI_ENABLE_SDL3)
 #include <SDL3/SDL.h>
 #endif
+#if defined(PUFFERUI_ENABLE_SLANG_RHI)
+#include <slang-rhi.h>
+#include <slang-rhi/shader-cursor.h>
+#endif
 #if defined(PUFFERUI_ENABLE_VULKAN)
 #include "impl/vulkan_native.inl"
 #if defined(__SSE2__) || (defined(_M_X64) && !defined(_M_ARM64EC)) ||                              \
@@ -4066,6 +4141,8 @@ namespace pui
 #include "impl/vulkan_vector.inl"
 #include "impl/sdl3.inl"
 #include "impl/sdl3_vulkan_host.inl"
+#include "impl/slang_rhi.inl"
+#include "impl/backend_switch.inl"
 } // namespace pui
 #undef PUI_VK_INTEGER_SIMD
 
