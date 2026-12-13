@@ -1,187 +1,211 @@
 # 12. Switching backends (SDL3, Vulkan, SlangRHI)
 
-Goal: keep your platform layer (SDL3 window + events) and UI code completely
-independent of the GPU renderer — just like Dear ImGui's Platform/Renderer split
-— so switching between **SDL3 Renderer**, **Native Vulkan**, and **SlangRHI**
-(D3D12, Vulkan, D3D11, Metal, WebGPU) takes one option or one CLI flag.
+Goal: build **PufferUI Backend Studio** — a borderless frosted-glass studio app
+that cleanly separates the **Platform layer (SDL3)** from the **Renderer layer
+(SDL3 Renderer, Native Vulkan 1.3, SlangRHI D3D12 / Vulkan)** in the style of
+Dear ImGui, and can **hot-swap GPU backends live** without losing UI state.
 
 ← [Tutorial index](README.md) · [Porting a backend](../porting_a_backend.md)
 
+![PufferUI Backend Studio running on SlangRHI D3D12 with live frosted glass and telemetry](img/backends-studio.png)
+
 The complete program is
 [`examples/tutorial/backends_manual.cpp`](../../examples/tutorial/backends_manual.cpp)
-(target `pui_tut_backends`).
+(target `pui_tut_backends`). It uses only the public `<pufferui/pufferui.h>` and
+`<SDL3/SDL.h>` headers — no `example_common.h`, no `tut.h`, and no Vulkan or
+SlangRHI headers in application code.
 
 ---
 
-## Prebuilding SDL3 once (fast local iteration)
+## Prebuilding SDL3 once (skip recompiling SDL on every build)
 
-By default, every clean build directory compiles all of `vendored/SDL`. To
-compile SDL3 **once** (including PufferUI's pinned Windows D3D11 upload patch)
-and reuse it across every future build directory:
+By default, every clean build directory compiles all ~270 files of
+`vendored/SDL`. Build and install SDL3 **once** (including PufferUI's pinned
+Windows D3D11 upload overlay):
 
 ```powershell
-python tools/build_sdl3.py            # installs Release to out/deps/sdl3/Release
-python tools/build_sdl3.py --debug    # installs Debug to out/deps/sdl3/Debug
+python tools/build_sdl3.py            # installs Release into out/deps/sdl3/Release
+python tools/build_sdl3.py --debug    # installs Debug into out/deps/sdl3/Debug
 ```
 
 Once `out/deps/sdl3/<Config>` exists, `CMakeLists.txt` detects it automatically
-(`PUFFERUI_USE_PREBUILT_SDL3=ON`) and skips compiling SDL3 altogether — fresh
-PufferUI configures and builds compile only PufferUI itself.
+(`PUFFERUI_USE_PREBUILT_SDL3=ON`) and prints:
+
+```text
+-- PufferUI: reusing prebuilt SDL3 from D:/myimgui/out/deps/sdl3/Release
+```
+
+Fresh PufferUI configures and builds then compile **only PufferUI itself**.
 
 ---
 
-## How the Dear ImGui-style split works in PufferUI
+## The Dear ImGui-style orthogonal split
 
-Dear ImGui separates every app into two orthogonal layers:
+Dear ImGui makes switching renderers effortless by keeping two layers strictly
+independent:
 
 | Layer | Dear ImGui | PufferUI |
 |---|---|---|
-| **Platform** (window, mouse, keys, DPI, clipboard, cursors) | `imgui_impl_sdl3` | `SDL_Window` + `sdl3_pump` + `sdl3_system_clipboard` |
-| **Renderer** (device, textures, shaders, swapchain) | `imgui_impl_sdlrenderer3` / `imgui_impl_vulkan` / `imgui_impl_dx12` | `render_device` + `render_surface` via `sdl3_backend_init` |
-| **Core UI** (layout, widgets, state) | `ImGui::NewFrame` … `ImGui::Render` | `begin_frame` … `ui u(ctx)` … `end_frame` |
+| **Platform** (window, DPI, input, clipboard, chrome) | `imgui_impl_sdl3` | `SDL_Window` + `sdl3_pump` + `install_window_chrome` |
+| **Core UI** (layout, widgets, animations, state) | `ImGui::NewFrame` … `ImGui::Render` | `begin_frame` … `ui u(ctx)` … `end_frame` |
+| **Renderer** (device, textures, shaders, swapchain) | `imgui_impl_sdlrenderer3` / `imgui_impl_vulkan` / `imgui_impl_dx12` | `sdl3_backend_init` (`SDL3` / `VULKAN` / `SLANG_RHI`) |
 
-Your UI code never mentions SDL_Renderer, Vulkan, D3D12, or SlangRHI. Swapping
-the renderer only changes which backend is passed to `sdl3_backend_init` (or
-`sdl3_app::backend`).
+In PufferUI, `draw_studio(ui&, window&, studio_state&, f64)` never mentions a
+graphics API. Every frosted-glass panel, live frame-time chart, springy sidebar
+indicator, color editor, toast, and capability matrix renders identically on all
+three backends.
 
 ### Choosing a CMake library target
 
-PufferUI keeps optional backends strictly opt-in so lightweight builds never
-pull in extra SDKs:
+Optional renderers stay opt-in so minimal apps never pull in extra SDKs:
 
-| Target | Enabled when | Available backends at runtime |
+| Target | Enabled when | Runtime backends available |
 |---|---|---|
 | `pufferui::sdl3` | `PUFFERUI_WITH_SDL3=ON` | `SDL3` |
 | `pufferui::vulkan` | `PUFFERUI_WITH_VULKAN=ON` | `SDL3`, `VULKAN` (native Vulkan 1.3 + HarfBuzz/Slug) |
 | `pufferui::slang_rhi` | `PUFFERUI_WITH_SLANG_RHI=ON` | `SDL3`, `SLANG_RHI` (D3D12 / Vulkan / D3D11 / Metal) |
-| `pufferui::multi` | Both `VULKAN` and `SLANG_RHI` ON | `SDL3`, `VULKAN`, `SLANG_RHI` in one binary |
+| `pufferui::multi` | Both `VULKAN` and `SLANG_RHI` ON | All three backends in one executable |
 
-Build `pui_tut_backends` with all three backends enabled:
+Configure and build `pui_tut_backends` with all backends enabled:
 
 ```powershell
-cmake -S . -B out/build/x64-release -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+cmake -S . -B out/build/x64-rhi -G Ninja -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe ^
   -DPUFFERUI_WITH_VULKAN=ON -DPUFFERUI_WITH_SLANG_RHI=ON
-cmake --build out/build/x64-release --target pui_tut_backends
+cmake --build out/build/x64-rhi --target pui_tut_backends
 ```
 
-Run the exact same binary on any backend:
+Launch on any backend (or click any backend card in the left sidebar to hot-swap
+live):
 
 ```powershell
-.\out\build\x64-release\Release\pui_tut_backends.exe --backend sdl3
-.\out\build\x64-release\Release\pui_tut_backends.exe --backend vulkan
-.\out\build\x64-release\Release\pui_tut_backends.exe --backend slang-d3d12
-.\out\build\x64-release\Release\pui_tut_backends.exe --backend slang-vulkan
-.\out\build\x64-release\Release\pui_tut_backends.exe --backend slang-d3d11
+.\out\build\x64-rhi\Release\pui_tut_backends.exe --backend sdl3
+.\out\build\x64-rhi\Release\pui_tut_backends.exe --backend vulkan
+.\out\build\x64-rhi\Release\pui_tut_backends.exe --backend slang-d3d12
+.\out\build\x64-rhi\Release\pui_tut_backends.exe --backend slang-vulkan
 ```
 
 ---
 
 ## Option A: One-line switch on `sdl3_app`
 
-If you use the `sdl3_app` bootstrap, switching renderers is one field (or one
-`parse_renderer_backend` call):
+If your app uses the `sdl3_app` bootstrap, switching renderers is a single field
+(or `parse_renderer_backend` for CLI selection):
 
 ```cpp
 sdl3_app app;
-app.backend = renderer_backend::SLANG_RHI;     // or SDL3, or VULKAN
-app.slang_rhi.api = slang_rhi_api::D3D12;      // AUTO / D3D12 / VULKAN / D3D11 / METAL
+app.backend = renderer_backend::SLANG_RHI;   // SDL3, VULKAN, or SLANG_RHI
+app.slang_rhi.api = slang_rhi_api::D3D12;    // AUTO, D3D12, VULKAN, METAL, ...
 parse_renderer_backend(argc, argv, app.backend, &app.slang_rhi.api);
 if (!sdl3_app_init(app, "My App", 1280, 720, argc, argv)) return 1;
 ```
 
 ---
 
-## Option B: Explicit Dear ImGui-style setup
+## Option B: Explicit setup & live hot-swapping
 
-When you own the SDL window and main loop yourself, split initialization into
-three clean blocks:
+`studio_host` in `backends_manual.cpp` owns the SDL window, renderer handle,
+surface, and PufferUI context, while `studio_state` owns all application data
+(tabs, sliders, theme mood, custom accent color, text field note, frame timing
+history). Because state lives outside the renderer, swapping GPUs preserves
+everything.
 
-### 1. Platform layer (window + flags)
+### 1. Platform window + swappable renderer (`attach`)
 
-Ask PufferUI for the window flags required by the chosen renderer
-(`SDL_WINDOW_VULKAN` is added only when needed; `SDL_WINDOW_HIGH_PIXEL_DENSITY`
-is always included):
-
-<!-- src: examples/tutorial/backends_manual.cpp -->
-```cpp
-    const i32 init_w = 820, init_h = 460;
-    const SDL_WindowFlags win_flags =
-        SDL_WINDOW_RESIZABLE | static_cast<SDL_WindowFlags>(sdl3_window_flags_for(backend)) |
-        (selftest ? SDL_WINDOW_HIDDEN : static_cast<SDL_WindowFlags>(0));
-    SDL_Window *sdl_win =
-        SDL_CreateWindow("PufferUI - Backend Switcher", init_w, init_h, win_flags);
-```
-
-### 2. Swappable renderer backend
-
-Fill `sdl3_backend_opts` and call `sdl3_backend_init`. Everything downstream
-(`create_surface`, `create_context`, `add_window`) uses only the abstract
-`render_device*` and `render_surface*`:
+`sdl3_window_flags_for(st.backend)` supplies only the flags the chosen backend
+needs (`SDL_WINDOW_VULKAN` for native Vulkan; `SDL_WINDOW_HIGH_PIXEL_DENSITY`
+always). `sdl3_backend_init` creates the selected `render_device*`:
 
 <!-- src: examples/tutorial/backends_manual.cpp -->
 ```cpp
-    // 2. Renderer backend — swap ONLY `opts.backend` to change SDL3 / Vulkan / SlangRHI.
-    sdl3_backend_opts opts{};
-    opts.backend = backend;
-    opts.sdl_renderer_name = (selftest && backend == renderer_backend::SDL3) ? "software" : nullptr;
-    opts.vulkan.validation = selftest;
-    opts.slang_rhi.api = rhi_api;
-    opts.slang_rhi.validation = false;
+        // 1. Platform layer (SDL3 window + input) — identical for every renderer.
+        const SDL_WindowFlags win_flags =
+            SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE |
+            static_cast<SDL_WindowFlags>(sdl3_window_flags_for(st.backend)) |
+            (selftest ? SDL_WINDOW_HIDDEN : static_cast<SDL_WindowFlags>(0));
+        sdl_win = SDL_CreateWindow("PufferUI Backend Studio", w, h, win_flags);
+        if (!sdl_win) return false;
+        if (preserve_pos) SDL_SetWindowPosition(sdl_win, x, y);
 
-    sdl3_backend_handle gpu{};
-    if (!sdl3_backend_init(gpu, sdl_win, opts))
-    {
-        SDL_DestroyWindow(sdl_win);
-        SDL_Quit();
-        return 1;
-    }
+        // 2. Swappable renderer backend — change ONLY `opts.backend` (Dear ImGui style).
+        sdl3_backend_opts opts{};
+        opts.backend = st.backend;
+        opts.sdl_renderer_name =
+            (selftest && st.backend == renderer_backend::SDL3) ? "software" : nullptr;
+        opts.vulkan.validation = selftest;
+        opts.slang_rhi.api = st.rhi_api;
+        opts.slang_rhi.vsync = st.vsync;
 
-    render_surface *surface = gpu.device->create_surface(sdl_win);
-    context *ctx = surface ? create_context(gpu.device, surface) : nullptr;
-```
-
-### 3. Identical UI and frame loop
-
-The frame loop and `draw_ui` do not know or care which backend is active:
-
-<!-- src: examples/tutorial/backends_manual.cpp -->
-```cpp
-        begin_frame(ctx, *win, now, dt);
+        if (!sdl3_backend_init(gpu, sdl_win, opts))
         {
-            ui u(ctx);
-            draw_ui(u, state, win->area.w, win->area.h);
+            SDL_DestroyWindow(sdl_win);
+            sdl_win = nullptr;
+            return false;
         }
-        end_frame(ctx);
 ```
 
-### 4. Reverse-order teardown
+### 2. Identical frame loop & safe between-frames hot-swap
 
-Wait for the GPU to finish, destroy the PufferUI context and surface, shut down
-the renderer backend, and destroy the SDL window last:
+Never destroy or replace a renderer while a frame is open. Record the click in
+`st.switch_pending`, finish `end_frame`, and execute `host.hot_swap(...)` cleanly
+between frames:
 
 <!-- src: examples/tutorial/backends_manual.cpp -->
 ```cpp
-    // 4. Teardown in reverse order: context -> surface -> renderer -> window -> SDL.
-    destroy_context(ctx);
-    gpu.device->destroy_surface(surface);
-    sdl3_backend_shutdown(gpu);
-    SDL_DestroyWindow(sdl_win);
-    SDL_Quit();
+        begin_frame(host.ctx, *host.win, now, dt);
+        {
+            ui u(host.ctx);
+            draw_studio(u, *host.win, st, now);
+        }
+        end_frame(host.ctx);
+```
+
+<!-- src: examples/tutorial/backends_manual.cpp -->
+```cpp
+        // Live hot-swap requested from the sidebar (happens cleanly between frames).
+        if (st.switch_pending)
+        {
+            st.switch_pending = false;
+            host.hot_swap(st, st.next_backend, st.next_rhi_api);
+        }
+```
+
+### 3. Reverse-order teardown
+
+Always destroy the context before its surface, the surface before its device,
+and the renderer before the native SDL window:
+
+<!-- src: examples/tutorial/backends_manual.cpp -->
+```cpp
+    void shutdown_renderer_and_window()
+    {
+        if (ctx) destroy_context(ctx);
+        ctx = nullptr;
+        win = nullptr;
+        if (gpu.device && surface) gpu.device->destroy_surface(surface);
+        surface = nullptr;
+        sdl3_backend_shutdown(gpu);
+        if (sdl_win) SDL_DestroyWindow(sdl_win);
+        sdl_win = nullptr;
+    }
 ```
 
 ---
 
-## Which backend should I pick?
+## Backend comparison
 
-| Backend | Best for | Notes |
+| Backend | Best for | Shader / Painter Pipeline |
 |---|---|---|
-| **SDL3 (`renderer_backend::SDL3`)** | Smallest dependency footprint, software offscreen golden tests | Built-in `SDL_Renderer`; uses shared mesh painter |
-| **Native Vulkan (`renderer_backend::VULKAN`)** | Maximum UI throughput, HarfBuzz + Slug GPU text, native Slug SVG paths, analytic rounded rects, Gaussian/Kawase blur | Vulkan 1.3; zero runtime shader compiler needed |
-| **SlangRHI (`renderer_backend::SLANG_RHI`)** | Cross-API portability (**D3D12, Vulkan, D3D11, Metal, WebGPU**) with Slang shaders | Unified RHI (`src/shaders/slang/pui_mesh.slang`); uses shared mesh painter with full render-target blur & readback |
+| **SDL3 (`renderer_backend::SDL3`)** | Smallest footprint, deterministic software golden tests | `SDL_Renderer` + shared mesh painter |
+| **Native Vulkan 1.3 (`renderer_backend::VULKAN`)** | Maximum UI throughput, crisp GPU Slug text & SVG paths, analytic rounded rects, Gaussian/Kawase blur | Precompiled SPIR-V + HarfBuzz/Slug (zero runtime shader compiler) |
+| **SlangRHI (`renderer_backend::SLANG_RHI`)** | Cross-API portability (**D3D12, Vulkan, D3D11, Metal, WebGPU**) from one Slang shader | `src/shaders/slang/pui_mesh.slang` compiled via Slang + shared mesh painter |
 
 ## Try it
 
-1. Run `pui_tut_backends --backend sdl3`, then `--backend vulkan`, then `--backend slang-d3d12` and `--backend slang-vulkan`, and drag the blur slider in each.
-2. Add a second window using `gpu.device->create_surface(second_sdl_window)` + `add_window` — all three backends report `backend_caps::SHARED_DEVICE`.
-3. Pass `--selftest` with any `--backend` value to verify zero contract violations headlessly.
+1. Launch `pui_tut_backends`, open **Controls & Theme**, type a custom note and pick a custom accent color, then click another backend card in the left sidebar — watch the GPU backend swap live with your state intact.
+2. Open **Overview & Glass Lab**, switch moods (*Aurora* / *Obsidian* / *Daylight*) and drag the blur radius slider across SDL3, Native Vulkan, SlangRHI D3D12, and SlangRHI Vulkan.
+3. Run automated verification including live hot-swapping:
+
+```powershell
+.\out\build\x64-rhi\Release\pui_tut_backends.exe --selftest --test-hotswap --backend slang-d3d12
+```
