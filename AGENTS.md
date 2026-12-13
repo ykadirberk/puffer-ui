@@ -9,158 +9,87 @@ declaration section, plus a `PUFFERUI_IMPLEMENTATION` block that includes the
 TU (`src/pufferui_impl.cpp`). Edit implementation code in the slice that owns
 its section; `tools/amalgamate.ps1` rebuilds the single-file header.
 
-- `examples/pui_demo.cpp` — SDL3 demo (target `pui_demo`), two windows, dock, HUD.
-- `examples/pui_counter.cpp` — small model/view example (target `pui_counter`).
-- `tests/test_*.cpp` — headless core tests (target `pui_core_tests`, no SDL),
-  split by area (layout, input, text, widgets, dock, render, components, motion);
+- `examples/pui_demo.cpp` — SDL3 demo (`pui_demo`: two windows, dock, HUD).
+- `examples/pui_counter.cpp` — small model/view example (`pui_counter`).
+- `tests/test_*.cpp` — headless core tests (`pui_core_tests`, no SDL), split by
+  area (layout, input, text, widgets, dock, render, components, motion);
   `tests/test_core.cpp` is the runner. A test is `PUI_TEST(test_name) { tf_env
-  env; ... }` (`tests/test_util.h`): it registers itself, `tf_env` creates the
-  context, installs the violation capture and asserts zero violations on exit
-  (`env.expect_clean = false` for tests that provoke guards on purpose).
-- `tests/golden/test_golden.cpp` — golden-image tests (target `pui_golden_tests`,
-  SDL offscreen + software renderer).
-- `tests/test_performance.inl` — private cache/allocation regressions and `--bench`
-  workloads (`pui_perf_tests`), included at the end of the same implementation TU
-  only with `PUFFERUI_INTERNAL_TESTS`. `pui_perf_pixels` checks 16 pre-optimization
-  pixel fingerprints; `tools/compare_showcase.ps1` compares two showcase binaries.
-  `tests/test_geometry_performance.inl` adds original-stream references for rounded
-  fan topology and bulk index appends, including transforms and geometric growth.
-- `pui_memory_tests` adds private vertex-growth, SDL color-prefix and portable
-  D3D11 arena/upload regressions (`tests/test_memory_{performance.inl,upload.cpp}`).
-  It compiles the implementation TU with `PUFFERUI_MEMORY_TESTS`; the existing
-  tests and golden oracles remain independent and unchanged.
-- `pui_preparation_tests` adds separate core/SDL preparation, exact stream,
-  bounds/isolation and actual 180-frame 5000-tile Spiral allocation regressions
-  (`tests/test_geometry_preparation.inl`). Existing tests stay unchanged.
-- `tests/test_core_performance.inl` adds seven regressions for long-run kerning,
-  exact spring integration, 5000 rects, bounded sector topology, exact state TTL,
-  empty ID tables and nested text-area scratch. `pui_core_bench` compiles the
-  actual implementation with eight workloads in `tests/bench_core_performance.inl`;
-  `tools/compare_core.ps1` retains alternating before/after runs and allocations.
-  `pui_core_perf_pixels` checks 24 pre-fix frames covering text-area gutters,
-  long UTF-8 text, sector outlines, rect motion, raw text sizes, gamma and DPI.
-- `tests/test_showcase.cpp` compiles the actual showcase helpers: `pui_showcase_tests`
-  runs eleven geometry/layout/allocation/SDL-upload/paint regressions; `--pixels`
-  checks four pre-fix Spiral golden frames at 1150 tiles; `--pixels --tiles 5000`
-  checks four more. `--peak-pixels` checks ten pre-r113 5000-tile frames around
-  the second Add and its geometry peak. `--bench <renderer> --tiles 1150|5000`
-  emits 180 frames
-  with three actual keyboard Add activations. `tools/compare_spiral.ps1` alternates
-  baseline/candidate runs and compares full BMPs and per-frame geometry counts;
-  its `-Tiles` option selects the matching workload; all fourteen native capture
-  frames are compared. Painting regressions live in
-  `tests/test_showcase_paint.inl`; existing test bodies and golden references stay fixed.
-- `cmake/PufferUISdlD3d11.cmake` applies the `src/sdl_d3d11_{arena,buffer,geometry,draw}.inl`
-  slices to a generated copy of the pinned SDL D3D11 source. It verifies the whole
-  original file and upload function hashes. Indexed triangles retain vertex
-  arithmetic and primitive order; renderer-owned upload slots separate sizes.
-  Keep the submodule clean. System SDL and other renderers use their upstream code.
+  env; ... }` (`tests/test_util.h`), which captures violations and asserts zero
+  on exit (`env.expect_clean = false` for intentional guard tests).
+- `tests/golden/test_golden.cpp` — golden-image tests (`pui_golden_tests`, SDL
+  offscreen + software renderer).
+- **Performance & pixel suites** (keep existing test bodies and immutable golden
+  references fixed):
+  - `pui_perf_tests` (`PUFFERUI_INTERNAL_TESTS`: `test_performance.inl`,
+    `test_geometry_performance.inl`, `test_core_performance.inl`,
+    `test_fan_performance.inl`), `pui_perf_pixels`, `pui_core_perf_pixels`,
+    `pui_core_bench` (`tools/compare_core.ps1`).
+  - `pui_memory_tests` (`PUFFERUI_MEMORY_TESTS`: vertex growth, SDL color
+    prefix, portable D3D11 upload) and `pui_preparation_tests`
+    (`test_geometry_preparation.inl`).
+  - `pui_showcase_tests` (`test_showcase.cpp` / `test_showcase_paint.inl`):
+    layout/upload/paint regressions, `--pixels [--tiles 5000]`,
+    `--peak-pixels`, `--bench <renderer> --tiles 1150|5000`; compare binaries
+    with `tools/compare_showcase.ps1` and `tools/compare_spiral.ps1`.
+- `cmake/PufferUISdlD3d11.cmake` patches a generated copy of the pinned SDL
+  D3D11 source with `src/sdl_d3d11_{arena,buffer,geometry,draw}.inl` after
+  verifying file/function hashes. Keep `vendored/SDL` clean; system SDL and
+  other renderers use upstream code.
 - `vendored/` — third-party code: `SDL/` (SDL3), `stb/stb_truetype.h`.
 
 ### Optional Vulkan backend
 
-- Enable with `-DPUFFERUI_WITH_VULKAN=ON`; link only `pufferui::vulkan` for that
-  executable. Core/SDL variants remain independent of Vulkan. Installed native
-  consumers request `find_package(pufferui CONFIG REQUIRED COMPONENTS vulkan)`.
-- Native SDK types live in `include/pufferui/vulkan.h` /
-  `impl/vulkan_native.inl`, outside the main declaration section. Implementation
-  belongs in `impl/vulkan_{dispatch,device,memory,resources,draw,surface,cache}.inl`
-  and `impl/sdl3_vulkan_host.inl`, through the same single implementation TU.
-- SDL still owns window/input policy; Vulkan uses native surfaces and no
-  SDL_Renderer. Borrowed instance/device/queue and producer image/view remain
-  caller-owned. Release external images and wait for their completion value
-  before producer reuse/destruction. See `docs/vulkan.md` for the full contract.
-- `pui_vulkan_tests`, `pui_vulkan_external_tests`, `pui_vulkan_cache_tests`,
-  `pui_vulkan_internal_tests` and `pui_vulkan_fault_tests` run offscreen;
-  `pui_vulkan_interaction_tests` compares 180 actual text/caret/scroll/atlas/
-  popup/blur/DPI/gamma/target-recreation frames with cache off/on (also --staged).
-  `pui_vulkan_wsi_tests` adds SDL lifecycle/overlay/resize/DPI/zero-extent coverage.
-  `pui_vulkan_showcase_tests` checks the actual showcase's startup VSync/HUD
-  agreement and off/on transitions; `--visible` is a separate bounded pacing probe.
-  `pui_vulkan_spiral_tests` compares all 180 frames at 1150/5000 items; default
-  cache/reference and `--upload-reference` direct/staged comparisons are exact.
-  `--staged` also exercises the staged cache/reference route.
-- `python tools/run_tests.py --vulkan --format [--release]` includes native tests
-  and installed core/SDL/Vulkan consumers. Cross-backend visual parity is not
-  assumed; existing tests/goldens remain unchanged, and Vulkan cached/uncached
-  equality must remain exact. Never use `--update` to hide a backend difference.
-- GLSL lives in `src/shaders/vulkan/`; `tools/compile_vulkan_shaders.py` generates
-  checked-in SPIR-V plus a compiler/source manifest. Ordinary consumers do not
-  run the shader compiler. Frame mesh caching is opt-in; native Slug coverage
-  caching defaults to a bounded 4 MiB image. GPU binning is not implemented.
-- The native library defaults to Vulkan triangle shapes. The Vulkan showcase
-  enables `analytic_rounded_rects` for solid fills and rounded gradients.
-  `--mesh-rounds` preserves the original showcase path. The painter uses
-  bounded instancing and a fixed 1.25-pixel coverage ramp. The round tests cover
-  independent DPI/clip/alpha checks and 180 exact DIRECT/STAGED showcase frames.
-  See `docs/perf_vulkan_rounded_rects.md`. Native backdrop blur
-  uses CSS-strength Gaussian through 8 framebuffer pixels and Dual Kawase above 8, in
-  `impl/vulkan_blur.inl`. `pui_vulkan_blur_tests` covers CPU kernels, threshold,
-  DPI/clips/target reuse and 108 exact cache/reference frames per upload mode,
-  including idle cache hits and filter-identity invalidation.
-  `pui_vulkan_gaussian_tests` checks Gaussian alpha and rounded AA support with
-  36 independent full-image/mask cases at 1x through 4x DPI, 288 exact frames and
-  72 idle hits per upload mode. Immutable `--capture-reference` / `--goldens`
-  and pre-fix `--capture-controls` / `--compatibility` cover fixed and unchanged
-  images separately; capture directories must not already exist.
-  `pui_vulkan_blur_optimization_tests` adds validated dense/sparse chunk pixels,
-  late invalid indices, bounded upload continuation and blur scratch/scissor
-  regressions. `vulkan_prepare_blur` can reserve known scratch requirements
-  before painting; the showcase uses it without changing shape/text pixels.
-  See `docs/perf_vulkan_blur_optimizations.md` for all-frame measurements/goldens.
-  `pui_vulkan_indexed_tests` compares block planning with the frozen scalar
-  greedy split, bounds serial checks, inspects actual uploaded indices/native
-  vertex offsets and checks negative/large-base fallback pixels in direct/staged,
-  20/32-byte and one/two-slot configurations. The planner allocates no storage.
-  See `docs/perf_vulkan_indexed_optimizations.md` for unchanged all-frame Spiral
-  goldens and alternating measurements; existing test/oracle files remain fixed.
-  `pui_vulkan_integer_tests` pins scalar/SIMD validation and split tuples,
-  guarded unaligned tails, bounded vector work and pre-prefix GPU rejection.
-  SSE2 preparation is selected only when the compilation target guarantees it;
-  other targets retain the original scalar algorithms. It introduces no heap
-  scratch or global floating-point/architecture flags. See
-  `docs/perf_vulkan_integer_optimizations.md` for all-frame evidence.
-  `pui_vulkan_preflight_tests` pins nonblocking idle-surface geometry preparation,
-  slot/continuation ownership, bounded budgets, resize and allocation/map failure.
-  `pui_vulkan_startup_spiral_tests` compares every 5000-item frame with the late
-  preparation path; `--bench` reports setup and all frame times, `--legacy` keeps
-  the original cold path, and `--reference` uses immutable captures. The showcase
-  callable prepares known initial Spiral resources before the frame clock.
-  `tests/test_fan_performance.inl` extends the existing private performance suite
-  with frozen stream/bounds oracles, rounding modes and bounded allocation-free
-  fan work. See `docs/perf_vulkan_startup_optimizations.md`.
-  The shared mesh/SDL blur remains independent. Fresh
-  Vulkan configurations enable pinned HarfBuzz and upstream Slug text; explicit
-  OFF remains supported. Text uses an independent instanced graphics pipeline,
-  append-only outline chunks and retained CPU batches. Analytic rounded
-  rectangles use a separate graphics pipeline. See `docs/harfbuzz.md` and
-  tutorial chapter 10.
-- Native preparation lives in `impl/vulkan_preparation.inl`; native text lives
-  in `impl/vulkan_text.inl`. `pui_vulkan_native_text_tests` compares 96 scalar/
-  instanced frames in direct/staged modes. `pui_vulkan_native_spiral_tests`
-  compares all 180 actual 5000-item frames, with immutable `--capture` and
-  `--reference` modes. Keep bitmap fixture assertions and golden bytes fixed.
-- Native glyph coverage uses exact R32 samples and full operand identities in
-  `impl/vulkan_text_coverage.inl`; preparation/region retirement happens at frame
-  boundaries. Shape vertices default to exact 20-byte integer-color inputs;
-  `compact_vertices=false` retains the 32-byte float oracle. Zero
-  `glyph_coverage_budget_bytes` retains uncached Slug. The independent
-  `pui_vulkan_native_optimization_tests` covers 192 pipelined cache/reference
-  frames, byte colors, retirement and 5000-label size reuse in both upload modes.
-  `pui_vulkan_native_opt3_bench` reuses the unchanged actual showcase harness;
-  `tools/compare_vulkan_native_optimizations.py` preserves cold/outlier frames and
-  compares every frame against immutable captures.
-  Evidence and measured tradeoffs: `docs/perf_vulkan_native_optimizations.md`.
-- `pui_ex_vulkan` is the external VkImage atomic; `pui_showcase_vulkan` uses the
-  actual showcase helpers. Both support the normal example selftest interface.
-- Register a native test once with `pui_add_vulkan_test` in `CMakeLists.txt`;
-  its generated JSON cases drive `run_tests.py`, `vulkan_tests` and
-  `vulkan_selftest`. Use `RUNS` for extra argument cases and `FULL_ONLY` for
-  workloads excluded by `--quick`.
-- `tools/run_vulkan_showcase.py` verifies the selected adapter and can work
-  around a stale Windows manifest using existing packages only in child-process
-  environments. It never changes registry or system driver installation.
-  Portable launcher regressions are discovered as `tests/test_*tools.py`.
+- **Build & packaging:** Enable with `-DPUFFERUI_WITH_VULKAN=ON` and link only
+  `pufferui::vulkan` for that executable (core/SDL targets stay Vulkan-free).
+  Installed consumers use `find_package(pufferui CONFIG REQUIRED COMPONENTS
+  vulkan)`.
+- **File layout:** Native SDK types live in `include/pufferui/vulkan.h` and
+  `impl/vulkan_native.inl` (outside the main declaration section). Backend code
+  lives in `impl/vulkan_*.inl` and `impl/sdl3_vulkan_host.inl`, compiled through
+  the same single implementation TU.
+- **Ownership & WSI:** SDL still owns window/input policy; Vulkan uses native
+  surfaces (no `SDL_Renderer`). Borrowed instance/device/queue and external
+  producer `VkImage`/`VkImageView` remain caller-owned; release external images
+  and wait for their completion serial before reuse/destruction. See
+  `docs/vulkan.md` and tutorial chapter 10.
+- **Shaders:** GLSL lives in `src/shaders/vulkan/`; `tools/compile_vulkan_shaders.py`
+  regenerates checked-in SPIR-V and manifests. Ordinary consumers never run a
+  shader compiler.
+- **Rendering pipelines & defaults:**
+  - *Shapes:* 20-byte integer-color vertices by default (`compact_vertices=false`
+    retains the 32-byte float oracle). Triangle shapes are the library default;
+    `analytic_rounded_rects` batches solid rounded fills/gradients with a 1.25-px
+    coverage ramp (enabled in `pui_showcase_vulkan`; `--mesh-rounds` keeps the
+    original path). Frame mesh caching is opt-in; GPU binning is not implemented.
+  - *Text:* Fresh Vulkan builds enable pinned HarfBuzz + upstream Slug text by
+    default (`impl/vulkan_text*.inl`; explicit OFF stays supported), with a
+    bounded 4 MiB R32 glyph coverage cache (`glyph_coverage_budget_bytes=0`
+    disables caching). See `docs/harfbuzz.md`.
+  - *Backdrop blur:* CSS-strength Gaussian through 8 framebuffer px and Dual
+    Kawase above 8 px (`impl/vulkan_blur.inl`). `vulkan_prepare_blur` /
+    `vulkan_prepare_window_blur` reserve scratch upfront; shared mesh/SDL blur
+    stays independent.
+  - *Uploads & preparation:* `impl/vulkan_preparation.inl` handles indexed span
+    planning (SSE2 only when target-guaranteed, scalar fallback otherwise, zero
+    heap scratch), consolidated STAGED page copies, idle-surface preflight, and
+    default two-slot in-flight rings (optional 3+ slots yield to completed slots).
+- **Verification & suites:**
+  - Register native tests once via `pui_add_vulkan_test` in `CMakeLists.txt`
+    (`RUNS` for extra args, `FULL_ONLY` for workloads skipped by `--quick`); its
+    generated JSON drives `tools/run_tests.py --vulkan --format [--release]`,
+    `vulkan_tests`, and `vulkan_selftest`.
+  - Coverage spans offscreen/external/cache/fault/internal/interaction/WSI/
+    showcase/Spiral/blur/Gaussian/indexed/integer/preflight/native-text/rounded/
+    vector/batch suites (see `docs/perf_vulkan_*.md` for benchmarks and
+    `tools/compare_vulkan*.py` for alternating comparisons).
+  - Cross-backend visual parity is not assumed, but Vulkan cached/uncached and
+    DIRECT/STAGED equality must remain exact. Never use `--update` or regenerate
+    immutable captures/fixtures to hide a difference.
+  - `pui_ex_vulkan` (external `VkImage`) and `pui_showcase_vulkan` follow the
+    standard `--selftest` contract. `tools/run_vulkan_showcase.py` verifies the
+    adapter and works around stale Windows manifests in child environments only
+    (never modifies registry/drivers); Python tool tests live in
+    `tests/test_*tools.py`.
 
 ## Build & run
 
@@ -457,60 +386,27 @@ existing suite unchanged**:
 
 ## SVG and path resources
 
-- Public immutable source/inspection/prepare/draw/release APIs live in the main
-  declaration section. Source ownership/import belongs in `vector_data.inl` and
-  `vector_svg*.inl`; backend geometry/raster/encoding belongs in
-  `renderer_vector*.inl`. Keep UI submission semantic and every painter complete.
-- Vulkan paths use `vulkan_vector{,_pipeline}.inl` and independent `path.vert` /
-  `path.frag`, sharing the unchanged licensed Slug include. No font is needed.
-  `vector_paths=true` defaults to native coverage with HarfBuzz; explicit false
-  or HarfBuzz OFF uses the portable implementation. Preserve old shape/text
-  shaders, pixels and gamma. Prepare assets/layers/batches outside frames and
-  retire descriptors/buffers only after the last recorded submission completes.
-- `pui_vector_tests` checks source/import, stroke/fill/clip geometry, errors,
-  retained raster caches, allocation-free draws and device rebinding. Native
-  `pui_vulkan_vector_data_tests` adds `--gpu`, `--painter`, `--lifecycle`,
-  `--overlay`, `--bounds`, `--faults`; all direct/staged/cache images must match exactly.
-  `--goldens tests/golden/vector` checks new immutable fixtures;
-  `--capture-reference NEW_DIRECTORY` refuses existing directories. Existing
-  golden files/assertions/tolerances remain independent and unchanged.
-- `pui_vulkan_batch_tests` adds exact immediate/batched isolated Slug overlap,
-  clip/DPI/order, aligned tile budgets and bounded streaming/copy regressions.
-  STAGED copies slot-owned append-only pages before graphics in the same queue
-  submission; both command buffers share the original completion serial.
-  `tests/golden/vector_batch/frames.zip` retains all 180 frozen composed-SVG
-  frames. `tools/compare_vulkan_batches.py` compares every Spiral/SVG frame and
-  alternates frozen binaries without readbacks during timing. Native fixed
-  fixtures qualify their recorded adapter/driver; never regenerate to hide a
-  difference. See `docs/perf_vulkan_batches.md`.
-- `pui_vulkan_vector_cpu_tests` pins one checked placement per native submission,
-  readiness/error/clip/DPI behavior, allocation-free 5000-path draws and exact
-  signed block extrema across all independent SIMD chains. Its separate capture
-  mode reuses the unchanged vector benchmark; `tests/golden/vector_cpu/frames.zip`
-  retains all 180 pre-fix simple-path frames. `tools/compare_vulkan_vector_cpu.py`
-  alternates the unchanged timing binaries and verifies every simple/SVG/Spiral
-  frame. See `docs/perf_vulkan_vector_cpu.md`; existing tests/oracles stay fixed.
-- `examples/vector_gallery.h` shows six of the bundled Google Material Icons in
-  the SDL/Vulkan atomics and opt-in `--vectors` showcase/tour modes. The regular
-  SDL/Vulkan showcase uses prepared SVG icons from `examples/showcase_icons.h`.
-  The original primitives remain available via `--mesh-icons` and per-icon
-  fallback. `pui_ex_svg_icons` and `pui_ex_svg_icons_vulkan` reuse a single
-  SVG file at three sizes with two prepared colors. The explicit Vulkan example
-  loads Explore from disk in `examples/tutorial/vector_manual.cpp` (chapter 11).
-  Icon provenance and the upstream license live in `assets/icons/material/`.
-  `tests/test_material_icons.cpp` checks the shipped files and their color/alpha
-  coverage in `pui_vector_tests`; `tests/test_showcase_svg_icons.cpp` checks
-  preparation, tint/rotation reuse and release in the same suite. See
-  `docs/vector_paths.md` for the contract.
-
-## Design plan & status
-
-The single plan and roadmap lives at `~/.opencode/plan/pufferui-roadmap.md`
-(a from-scratch plan). It defines the phase sequence (foundations, test
-infrastructure + measurement, performance, ergonomics, the component layer,
-structure, reach, motion), the standing decisions (notably: **no label-derived
-widget IDs, ever**), and the per-phase AGENTS.md/README deliverables.
-
-When a feature or fix lands: add/extend tests, then update
-`pufferui-roadmap.md` (tick the phase items, record the revision). Read the
-plan before starting new work so nothing is forgotten.
+- Public immutable source/prepare/draw/release APIs live in the main
+  declaration section; import/ownership live in `impl/vector_data.inl` and
+  `impl/vector_svg*.inl`, and backend geometry/raster/encoding live in
+  `impl/renderer_vector*.inl`. Keep UI submission semantic and every painter
+  complete. See `docs/vector_paths.md`.
+- Native Vulkan paths (`impl/vulkan_vector{,_batch,_pipeline}.inl`, `path.vert`
+  / `path.frag`, shared Slug include) require no font and default on when
+  HarfBuzz is enabled (`vector_paths=false` or HarfBuzz OFF uses the portable
+  path). Prepare assets/layers outside frames and retire descriptors/buffers
+  only after their last recorded submission completes. Isolated SVG batches
+  clear their private isolation layers with a single full-layer
+  `vkCmdClearAttachments` region per active depth; keep caller targets and
+  application partial clears unchanged.
+- Bundled Google Material Icons (`assets/icons/material/`) power the regular
+  SDL/Vulkan showcase (`examples/showcase_icons.h`; `--mesh-icons` keeps the
+  original primitives), `examples/vector_gallery.h` (`--vectors`),
+  `pui_ex_svg_icons` / `pui_ex_svg_icons_vulkan`, and tutorial chapter 11
+  (`examples/tutorial/vector_manual.cpp`).
+- Verification: `pui_vector_tests` (core/import/raster/Material Icons/showcase
+  icons), `pui_vulkan_vector_data_tests`, `pui_vulkan_batch_tests` (including
+  immutable 180-frame `tests/golden/vector_batch/frames.zip` and single-region
+  private clear checks), and `pui_vulkan_vector_cpu_tests`
+  (`tests/golden/vector_cpu/frames.zip`). See `docs/perf_vulkan_batches.md` and
+  `docs/perf_vulkan_vector_cpu.md`.

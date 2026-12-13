@@ -12,6 +12,40 @@ in each entry for usage.
 
 ## Unreleased (0.1.0.1 working tree)
 
+### Native Vulkan backend, HarfBuzz/Slug text & SVG vector paths
+- **Optional Vulkan renderer (`-DPUFFERUI_WITH_VULKAN=ON`, `pufferui::vulkan`)**:
+  native device/surface/WSI host (`include/pufferui/vulkan.h`), borrowed
+  device/queue and external `VkImage` import with timeline-semaphore
+  synchronization, opt-in frame mesh caching, and `pui_showcase_vulkan` /
+  `pui_ex_vulkan` (see `docs/vulkan.md` and tutorial chapter 10).
+- **Native HarfBuzz + Slug text**: pinned HarfBuzz shaping and instanced GPU
+  Slug curve rendering enabled by default on fresh Vulkan builds, with exact
+  R32 glyph coverage caching (4 MiB default budget), compact 20-byte shape
+  vertices, and bounded append-only uploads (see `docs/harfbuzz.md`).
+- **Native backdrop blur**: CSS-strength Gaussian blur through 8 framebuffer
+  pixels and Dual Kawase above 8 pixels (`vulkan_blur.inl`), corrected alpha
+  and rounded-AA fringes across 1×–4× DPI, plus `vulkan_prepare_blur` and
+  `vulkan_prepare_window_blur` for upfront scratch allocation.
+- **Immutable SVG / vector paths & Material Icons**: `load_svg`,
+  `ui::prepare_vector`, `ui::draw_vector`, portable raster/geometry support and
+  native Vulkan Slug path rendering (`docs/vector_paths.md`). Isolated SVG
+  scenes batch up to 16 independent layer tiles and clear private isolation
+  layers with a single full-layer clear per active depth. Bundled Google
+  Material Icons are enabled by default in `pui_showcase` and
+  `pui_showcase_vulkan` (`--mesh-icons` preserves the original primitives),
+  with `pui_ex_svg_icons` / `pui_ex_svg_icons_vulkan` and tutorial chapter 11.
+- **Analytic rounded rectangles & Vulkan frame preparation**: bounded instanced
+  analytic rounded fills and gradients (`analytic_rounded_rects`, enabled on
+  the Vulkan showcase with `--mesh-rounds` fallback), consolidated STAGED
+  uploads, vectorized indexed span validation/planning, idle-surface geometry
+  preflight, advisory upload-page trimming, and optional third in-flight slot
+  reuse.
+- **Core & SDL geometry/upload performance**: `render_painter` semantic
+  boundary, SDL3 D3D11 arena upload slices (`cmake/PufferUISdlD3d11.cmake`),
+  rounded-fan index reuse, scoped `motion_info` lookup reuse, and dedicated
+  regression/benchmark suites (`pui_perf_tests`, `pui_memory_tests`,
+  `pui_preparation_tests`, `pui_core_bench`, and the `pui_vulkan_*` suite).
+
 ### r109 - Glyph checks and overlay replay
 - `ui::text` checks cached glyph copies for recycled atlas pages only while a
   page has been recycled since the run was last validated (an epoch per cached
