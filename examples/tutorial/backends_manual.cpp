@@ -1030,8 +1030,18 @@ struct studio_host
 
         install_window_chrome(ctx, *win);
         set_clipboard(ctx, sdl3_system_clipboard());
-        st.font_regular = load_font(ctx, PUFFERUI_ASSET_DIR "/fonts/DejaVuSans.ttf");
-        st.font_bold = load_font(ctx, PUFFERUI_ASSET_DIR "/fonts/DejaVuSans-Bold.ttf");
+        auto load_bundled = [&](const char *rel) -> font_handle
+        {
+            if (const char *base = SDL_GetBasePath())
+            {
+                const std::string local = std::string(base) + "assets/" + rel;
+                const font_handle f = load_font(ctx, local.c_str());
+                if (f != FONT_INVALID) return f;
+            }
+            return load_font(ctx, (std::string(PUFFERUI_ASSET_DIR) + "/" + rel).c_str());
+        };
+        st.font_regular = load_bundled("fonts/DejaVuSans.ttf");
+        st.font_bold = load_bundled("fonts/DejaVuSans-Bold.ttf");
         if (st.font_bold == FONT_INVALID) st.font_bold = st.font_regular;
         set_theme(ctx, build_theme(st));
         gpu.device->set_vsync(st.vsync);

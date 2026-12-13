@@ -427,3 +427,15 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/pufferuiConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/pufferuiConfigVersion.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/pufferui")
+
+# One-shot distributable package folder under out/dist/pufferui-<os>-<arch>-<config>/
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_custom_target(dist
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_dist.py"
+              --build-dir "${CMAKE_BINARY_DIR}"
+              --config "$<IF:$<BOOL:${CMAKE_BUILD_TYPE}>,${CMAKE_BUILD_TYPE},$<CONFIG>>"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      COMMENT "Packaging distributable PufferUI folder under out/dist/..."
+      VERBATIM)
+endif()

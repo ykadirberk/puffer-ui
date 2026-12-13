@@ -331,6 +331,19 @@ inline bool example_init(example_app &app, const char *title, i32 w, i32 h, int 
     // Library bootstrap: SDL window + renderer + device + surface + context +
     // window with the native chrome. Fonts and the theme stay harness-side.
     sdl3_app &boot = app.boot;
+    static std::string resolved_asset_dir;
+    resolved_asset_dir = PUFFERUI_ASSET_DIR;
+    if (const char *base = SDL_GetBasePath())
+    {
+        const std::string local_assets = std::string(base) + "assets";
+        const std::string probe = local_assets + "/fonts/DejaVuSans.ttf";
+        if (FILE *fp = std::fopen(probe.c_str(), "rb"))
+        {
+            std::fclose(fp);
+            resolved_asset_dir = local_assets;
+        }
+    }
+    boot.asset_dir = resolved_asset_dir.c_str();
     boot.hidden = app.selftest;
     boot.renderer_name = app.selftest ? "software" : nullptr;
 #if defined(PUFFERUI_ENABLE_VULKAN)
@@ -352,8 +365,9 @@ inline bool example_init(example_app &app, const char *title, i32 w, i32 h, int 
     example_sync_client(app); // adopt the window's real client size
     // Bold/oblique keep examples (and screenshots) deterministic; they reuse
     // the base font when the bundled variants are missing.
-    app.font_bold = load_font(app.ctx, PUFFERUI_ASSET_DIR "/fonts/DejaVuSans-Bold.ttf");
-    app.font_oblique = load_font(app.ctx, PUFFERUI_ASSET_DIR "/fonts/DejaVuSans-Oblique.ttf");
+    app.font_bold = load_font(app.ctx, (resolved_asset_dir + "/fonts/DejaVuSans-Bold.ttf").c_str());
+    app.font_oblique =
+        load_font(app.ctx, (resolved_asset_dir + "/fonts/DejaVuSans-Oblique.ttf").c_str());
     if (app.font_bold == FONT_INVALID) app.font_bold = app.font;
     if (app.font_oblique == FONT_INVALID) app.font_oblique = app.font;
 
