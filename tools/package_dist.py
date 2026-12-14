@@ -156,6 +156,27 @@ def main() -> int:
                         shutil.copy2(lib, dst)
                         lib_count += 1
 
+    # 3b. Third-party headers/libs a consumer needs to compile against the shipped libraries.
+    deps_inc = inc_dir / "deps"
+    for src, name in (
+        (ROOT / "out" / "deps" / "sdl3" / args.config / "include", "SDL3-prefix"),
+        (ROOT / "out" / "deps" / "harfbuzz" / args.config / "include" / "harfbuzz", "harfbuzz"),
+        (build_dir / "_deps" / "slang-src" / "include", "slang"),
+        (ROOT / "out" / "deps" / "slang-rhi-src" / "include", "slang-rhi"),
+    ):
+        if src.is_dir():
+            copy_tree_clean(src, deps_inc / name)
+    for pattern_root, pattern in (
+        (build_dir / "_deps" / "pufferui_slang_rhi-build", "*.lib"),
+        (build_dir / "_deps" / "slang-src" / "lib", "*.lib"),
+    ):
+        if pattern_root.is_dir():
+            for lib in sorted(pattern_root.glob(pattern)):
+                dst = lib_dir / lib.name
+                if not dst.exists():
+                    shutil.copy2(lib, dst)
+                    lib_count += 1
+
     # 4. Copy license files.
     for lic in (
         ROOT / "LICENSE",
@@ -173,24 +194,11 @@ def main() -> int:
             if lic.is_file():
                 shutil.copy2(lic, lic_dir / lic.name)
 
-    # 5. Write concise README.txt.
-    readme = (
-        f"PufferUI Distributable Package ({plat}-{arch}-{args.config})\n"
-        f"==============================================================\n\n"
-        f"Contents:\n"
-        f"  bin/            Ready-to-run executables, runtime DLLs, and bundled assets/fonts.\n"
-        f"  include/        Public headers (pufferui/pufferui.h, pufferui/vulkan.h, impl/*.inl, stb_truetype.h).\n"
-        f"  single_header/  Amalgamated single-file pufferui.h ({'included' if amalgamated else 'skipped'}).\n"
-        f"  src/            Single implementation TU (pufferui_impl.cpp).\n"
-        f"  lib/            Compiled static/import libraries.\n"
-        f"  licenses/       Third-party notices and font licenses.\n\n"
-        f"Quick run (from bin/):\n"
-        f"  pui_tut_backends.exe --backend slang-d3d12\n"
-        f"  pui_tut_backends.exe --backend slang-vulkan\n"
-        f"  pui_tut_backends.exe --backend vulkan\n"
-        f"  pui_tut_backends.exe --backend sdl3\n"
-    )
-    (dist_dir / "README.txt").write_text(readme, encoding="utf-8")
+    # 5. The consumer guide shipped next to the binaries.
+    guide = ROOT / "docs" / "distribution.md"
+    text = guide.read_text(encoding="utf-8") if guide.is_file() else "See docs/distribution.md.\n"
+    text = text.replace("{{PLATFORM}}", f"{plat}-{arch}-{args.config}")
+    (dist_dir / "README.md").write_text(text, encoding="utf-8")
 
     zip_path = None
     if args.zip:

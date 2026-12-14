@@ -271,33 +271,10 @@ void draw_studio_backdrop(ui &u, rect screen, const studio_state &st, f64 time)
     }
 }
 
-// Crisp 1-2px rounded border ring (never fills the interior, so frosted glass stays translucent).
+// Rounded border ring (never fills the interior, so frosted glass stays translucent).
 void draw_rounded_border(ui &u, rect r, color c, f32 thickness, f32 radius)
 {
-    if (r.w <= 0.0f || r.h <= 0.0f || thickness <= 0.0f || c.a == 0) return;
-    const f32 rad = clampf(radius, 0.0f, min2(r.w, r.h) * 0.5f);
-    const f32 t = min2(thickness, min2(r.w, r.h) * 0.5f);
-    const f32 hlen = max2(0.0f, r.w - rad * 2.0f);
-    const f32 vlen = max2(0.0f, r.h - rad * 2.0f);
-    if (hlen > 0.0f)
-    {
-        u.draw_rect(rect::make(r.x + rad, r.y, hlen, t), c);
-        u.draw_rect(rect::make(r.x + rad, r.bottom() - t, hlen, t), c);
-    }
-    if (vlen > 0.0f)
-    {
-        u.draw_rect(rect::make(r.x, r.y + rad, t, vlen), c);
-        u.draw_rect(rect::make(r.right() - t, r.y + rad, t, vlen), c);
-    }
-    if (rad > 0.5f)
-    {
-        const f32 r_out = rad;
-        const f32 r_in = max2(0.0f, rad - t);
-        u.draw_sector({r.x + rad, r.y + rad}, r_in, r_out, PI, PI * 1.5f, c);
-        u.draw_sector({r.right() - rad, r.y + rad}, r_in, r_out, PI * 1.5f, PI * 2.0f, c);
-        u.draw_sector({r.right() - rad, r.bottom() - rad}, r_in, r_out, 0.0f, PI * 0.5f, c);
-        u.draw_sector({r.x + rad, r.bottom() - rad}, r_in, r_out, PI * 0.5f, PI, c);
-    }
+    u.draw_rounded_outline(r, c, radius, thickness);
 }
 
 void draw_glass_surface(ui &u, rect r, const studio_state &st, f32 radius = 14.0f,
@@ -313,15 +290,11 @@ void draw_glass_surface(ui &u, rect r, const studio_state &st, f32 radius = 14.0
                               : color{16, 22, 40, static_cast<u8>(85.0f + alpha_scale * 135.0f)});
     u.draw_rounded_rect(r, fill, radius);
 
-    // Subtle top specular highlight & crisp hairline border.
+    // Hairline border, centred on the same edge as the fill above.
     const color border = light
                              ? color{255, 255, 255, 210}
                              : (st.mood == 1 ? color{255, 255, 255, 24} : color{255, 255, 255, 42});
     draw_rounded_border(u, r, border, 1.0f, radius);
-    const rect top_shine =
-        rect::make(r.x + radius, r.y + 1.0f, max2(0.0f, r.w - radius * 2.0f), 1.0f);
-    if (top_shine.w > 4.0f)
-        u.draw_rect(top_shine, light ? color{255, 255, 255, 235} : color{255, 255, 255, 68});
 }
 
 void draw_pill(ui &u, rect r, std::string_view label, color bg, color fg, font_handle font,

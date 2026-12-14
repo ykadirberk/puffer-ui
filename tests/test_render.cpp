@@ -1057,6 +1057,92 @@ PUI_TEST(test_rounded_rect_corner_radii)
     destroy_context(c);
 }
 
+namespace
+{
+// Keeps every triangle that reaches the device so a test can integrate coverage
+// along a line without a GPU.
+struct triangle_log_device : null_device
+{
+    struct tri
+    {
+        vertex a, b, c;
+    };
+    std::vector<tri> tris;
+    void draw(texture_handle tex, const vertex *v, i32 vc, const i32 *idx, i32 ic) override
+    {
+        for (i32 i = 0; i + 2 < ic; i += 3) tris.push_back({v[idx[i]], v[idx[i + 1]], v[idx[i + 2]]});
+        null_device::draw(tex, v, vc, idx, ic);
+    }
+};
+
+// Straight-alpha "over" coverage (0..1) of everything drawn, at one point.
+f32 coverage_at(const triangle_log_device &dev, f32 x, f32 y)
+{
+    f32 out = 0.0f;
+    for (const auto &t : dev.tris)
+    {
+        const f32 d = (t.b.y - t.c.y) * (t.a.x - t.c.x) + (t.c.x - t.b.x) * (t.a.y - t.c.y);
+        if (std::fabs(d) < 1e-9f) continue;
+        const f32 l0 = ((t.b.y - t.c.y) * (x - t.c.x) + (t.c.x - t.b.x) * (y - t.c.y)) / d;
+        const f32 l1 = ((t.c.y - t.a.y) * (x - t.c.x) + (t.a.x - t.c.x) * (y - t.c.y)) / d;
+        const f32 l2 = 1.0f - l0 - l1;
+        if (l0 < -1e-4f || l1 < -1e-4f || l2 < -1e-4f) continue;
+        const f32 a = (l0 * t.a.c.a + l1 * t.b.c.a + l2 * t.c.c.a) / 255.0f;
+        out = out + (1.0f - out) * a;
+    }
+    return out;
+}
+
+// Effective outline thickness along the ray from (x, y) in direction (dx, dy).
+f32 ray_coverage(const triangle_log_device &dev, f32 x, f32 y, f32 dx, f32 dy, f32 length)
+{
+    const f32 step = 0.02f;
+    f32 sum = 0.0f;
+    for (f32 s = 0.0f; s < length; s += step) sum += coverage_at(dev, x + dx * s, y + dy * s) * step;
+    return sum;
+}
+} // namespace
+
+PUI_TEST(test_rounded_outline_thickness_is_uniform)
+{
+    // A rounded outline must be exactly `thickness` px wide on the straight edges
+    // and on the corner arcs alike (the corners used to come out ~1px heavier).
+    triangle_log_device dev;
+    context *c = create_context(&dev, dev.create_surface());
+    set_violation_handler(c, capture_violation, nullptr);
+    g_violation_events = 0;
+    const rect r = rect::make(40, 40, 160, 100);
+    const f32 radius = 16.0f;
+    for (f32 thickness : {1.0f, 2.0f, 3.0f})
+    {
+        dev.tris.clear();
+        begin_frame(c, 0.0, 0.016, rect::make(0, 0, 300, 200));
+        {
+            ui u(c);
+            u.draw_rounded_outline(r, color{255, 255, 255, 255}, radius, thickness);
+        }
+        end_frame(c);
+        // top edge, going down through the outline
+        const f32 top = ray_coverage(dev, r.x + 80.0f, r.y - 4.0f, 0.0f, 1.0f, thickness + 8.0f);
+        // left edge, going right
+        const f32 left = ray_coverage(dev, r.x - 4.0f, r.y + 50.0f, 1.0f, 0.0f, thickness + 8.0f);
+        // top-left arc, sampled radially (slightly off a fan seam so no triangle edge is
+        // counted twice) from outside to the centre
+        const f32 cx = r.x + radius, cy = r.y + radius;
+        const f32 ang = PI * 1.25f + 0.06f;
+        const f32 ax = std::cos(ang), ay = std::sin(ang);
+        const f32 arc = ray_coverage(dev, cx + ax * (radius + 4.0f), cy + ay * (radius + 4.0f),
+                                     -ax, -ay, radius + 4.0f);
+        CHECK(std::fabs(top - thickness) < 0.12f);
+        CHECK(std::fabs(left - thickness) < 0.12f);
+        CHECK(std::fabs(arc - thickness) < 0.2f);
+        CHECK(std::fabs(top - arc) < 0.2f);
+    }
+    CHECK(violation_count(c) == 0);
+    CHECK(g_violation_events == 0);
+    destroy_context(c);
+}
+
 PUI_TEST(test_blur_corner_radii)
 {
     // The blur composite follows the same per-corner shape, so a blurred panel can
@@ -1153,11 +1239,13 @@ PUI_TEST(test_widget_corner_radii)
     t.button.border = border;
     t.button.border_thickness = 2.0f;
     set_theme(c, t);
+    // Outline coverage is centred on the edge (full alpha half a pixel inside it), so
+    // "reaches the corner" means within half a pixel of the corner point.
     auto has_border = [&](const std::vector<vertex> &log, f32 x, f32 y)
     {
         for (const vertex &v : log)
             if (v.c.r == border.r && v.c.g == border.g && v.c.b == border.b && v.c.a == 255 &&
-                std::fabs(v.x - x) <= 0.01f && std::fabs(v.y - y) <= 0.01f)
+                std::fabs(v.x - x) <= 0.51f && std::fabs(v.y - y) <= 0.51f)
                 return true;
         return false;
     };

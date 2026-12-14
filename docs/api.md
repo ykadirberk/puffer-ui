@@ -69,6 +69,8 @@ is public; the implementation lives behind `PUFFERUI_IMPLEMENTATION`.
 - `void draw_line(f32 x0, f32 y0, f32 x1, f32 y1, color c, f32 thickness = 1.0f);`
 - `void draw_rounded_rect(rect r, color c, f32 radius = 0.0f);`
 - `void draw_rounded_rect(rect r, color c, const corner_radii &radii);`
+- `void draw_rounded_outline(rect r, color c, f32 radius, f32 thickness = 1.0f);`
+- `void draw_rounded_outline(rect r, color c, const corner_radii &radii, f32 thickness = 1.0f);`
 - `void draw_image(const skin_image &img, rect dst);`
 - `void draw_nine_slice(const skin_image &img, rect dst);`
 - `rect image(rect r, const image_handle &img, const image_opts &opts = {});`

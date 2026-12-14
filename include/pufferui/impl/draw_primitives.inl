@@ -46,6 +46,16 @@ void ui::draw_rounded_rect(rect r, color c, const corner_radii &radii_in)
     ctx->painter->rounded_rectangle({r, c, radii_in});
 }
 
+void ui::draw_rounded_outline(rect r, color c, f32 radius, f32 thickness)
+{
+    draw_rounded_outline(r, c, corner_radii::all(radius), thickness);
+}
+
+void ui::draw_rounded_outline(rect r, color c, const corner_radii &radii, f32 thickness)
+{
+    ctx->painter->ring({r, c, radii, thickness});
+}
+
 void ui::draw_image(const skin_image &img, rect dst)
 {
     ctx->painter->image({img, dst});

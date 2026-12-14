@@ -3126,6 +3126,10 @@ struct ui
     void draw_rounded_rect(rect r, color c, f32 radius = 0.0f);
     // The same with a radius per corner (0 = square): `corner_radii::top(12)`.
     void draw_rounded_rect(rect r, color c, const corner_radii &radii);
+    // An outline 	hickness px wide, centred on the same edges a filled rounded rect of the
+    // same rect covers (translucent interiors stay translucent).
+    void draw_rounded_outline(rect r, color c, f32 radius, f32 thickness = 1.0f);
+    void draw_rounded_outline(rect r, color c, const corner_radii &radii, f32 thickness = 1.0f);
 
     // images: one stretched quad, or a 9-slice patch (skins, custom widgets)
     void draw_image(const skin_image &img, rect dst);
