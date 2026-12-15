@@ -108,7 +108,8 @@ def main() -> int:
     out_bin = build_dir / cfg
     if not out_bin.is_dir():
         out_bin = build_dir
-    dist_dir = ROOT / "out" / "dist" / f"pufferui-web-{cfg}"
+    dist_name = f"pufferui-web-{cfg}" if args.target == "pui_tut_backends" else f"{args.target}-web-{cfg}"
+    dist_dir = ROOT / "out" / "dist" / dist_name
     dist_dir.mkdir(parents=True, exist_ok=True)
 
     copied = []

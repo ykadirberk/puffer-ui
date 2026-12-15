@@ -4243,7 +4243,7 @@ int main(int argc, char **argv)
     i32 start_tiles = -1, start_mode = -1;
     f32 start_size = -1;
     bool mesh_icons = false;
-#if defined(PUFFERUI_ENABLE_VULKAN)
+#if defined(PUFFERUI_ENABLE_VULKAN) || defined(PUFFERUI_ENABLE_SLANG_RHI)
     bool analytic_rounded_rects = true;
 #else
     bool analytic_rounded_rects = false;

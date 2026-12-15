@@ -27,6 +27,11 @@
 #include <pufferui/pufferui.h>
 
 #include <SDL3/SDL.h>
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#include <emscripten/html5.h>
+EM_ASYNC_JS(void, pui_example_web_await_frame, (), { await new Promise(requestAnimationFrame); });
+#endif
 #if defined(PUFFERUI_ENABLE_VULKAN)
 #include <pufferui/vulkan.h>
 #include <vector>
@@ -346,9 +351,26 @@ inline bool example_init(example_app &app, const char *title, i32 w, i32 h, int 
     boot.asset_dir = resolved_asset_dir.c_str();
     boot.hidden = app.selftest;
     boot.renderer_name = app.selftest ? "software" : nullptr;
+#if defined(__EMSCRIPTEN__)
+    {
+        double css_w = static_cast<double>(app.width), css_h = static_cast<double>(app.height);
+        if (emscripten_get_element_css_size("#canvas", &css_w, &css_h) ==
+                EMSCRIPTEN_RESULT_SUCCESS &&
+            css_w > 64.0 && css_h > 64.0)
+        {
+            app.width = static_cast<i32>(css_w);
+            app.height = static_cast<i32>(css_h);
+        }
+    }
+#endif
 #if defined(PUFFERUI_ENABLE_VULKAN)
     boot.use_vulkan = true;
     boot.vulkan.validation = example_environment_flag(std::getenv("PUFFERUI_VULKAN_VALIDATION"));
+#elif defined(PUFFERUI_ENABLE_SLANG_RHI)
+    boot.backend = renderer_backend::SLANG_RHI;
+#if defined(__EMSCRIPTEN__)
+    boot.slang_rhi.api = slang_rhi_api::WGPU;
+#endif
 #endif
     if (!sdl3_app_init(boot, title, app.width, app.height, 0, nullptr))
     {
@@ -657,6 +679,9 @@ int example_run(const char *title, i32 w, i32 h, int argc, char **argv, FrameFn 
         }
 
         app.frame_index += 1;
+#if defined(__EMSCRIPTEN__)
+        pui_example_web_await_frame();
+#endif
     }
     return example_shutdown(app);
 }

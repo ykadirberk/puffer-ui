@@ -89,7 +89,6 @@ function(pui_configure_web_exe name)
   endif()
   set(_shell "${CMAKE_CURRENT_SOURCE_DIR}/examples/web/index.html")
   set_target_properties(${name} PROPERTIES SUFFIX ".html")
-  target_compile_definitions(${name} PRIVATE PUFFERUI_ASSET_DIR="/assets")
   target_link_options(${name} PRIVATE
     "--use-port=emdawnwebgpu"
     "-sALLOW_MEMORY_GROWTH=1"
@@ -98,6 +97,7 @@ function(pui_configure_web_exe name)
     "SHELL:--shell-file \"${_shell}\""
     "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/DejaVuSans.ttf@/assets/fonts/DejaVuSans.ttf\""
     "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/DejaVuSans-Bold.ttf@/assets/fonts/DejaVuSans-Bold.ttf\""
+    "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/material@/assets/icons/material\""
   )
   set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS "${_shell}")
 endfunction()

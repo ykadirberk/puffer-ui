@@ -104,7 +104,11 @@ include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(PUFFERUI_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+if(EMSCRIPTEN)
+  set(PUFFERUI_ASSET_DIR "/assets")
+else()
+  set(PUFFERUI_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
 set(PUFFERUI_CORE_SOURCES "src/pufferui_impl.cpp")
 
 # pui_add_library(<name> [SDL3]) — the core, optionally with the SDL3 backend.
@@ -350,7 +354,12 @@ endforeach()
 # The guided tour: every capability in one app.
 pui_add_selftest_exe(pui_tour SDL3 SOURCES examples/pui_tour.cpp)
 # The motion showcase: animated layout (FLIP), blur, particles, components.
-pui_add_selftest_exe(pui_showcase SDL3 SOURCES examples/pui_showcase.cpp)
+if(EMSCRIPTEN AND PUFFERUI_WITH_SLANG_RHI)
+  pui_add_selftest_exe(pui_showcase SLANG_RHI SOURCES examples/pui_showcase.cpp)
+  pui_configure_web_exe(pui_showcase)
+else()
+  pui_add_selftest_exe(pui_showcase SDL3 SOURCES examples/pui_showcase.cpp)
+endif()
 if(PUFFERUI_WITH_VULKAN)
 pui_add_selftest_exe(pui_showcase_vulkan VULKAN SOURCES examples/pui_showcase.cpp)
 pui_add_selftest_exe(pui_ex_vulkan VULKAN SOURCES examples/atomic/vulkan.cpp)
