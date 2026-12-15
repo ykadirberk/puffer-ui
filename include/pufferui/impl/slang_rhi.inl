@@ -1826,8 +1826,12 @@ inline void surface::present()
 
     rhi::RenderPassColorAttachment att{};
     att.view = back->getDefaultView();
-    att.loadOp = rhi::LoadOp::DontCare;
+    att.loadOp = rhi::LoadOp::Clear;
     att.storeOp = rhi::StoreOp::Store;
+    att.clearValue[0] = 0.0f;
+    att.clearValue[1] = 0.0f;
+    att.clearValue[2] = 0.0f;
+    att.clearValue[3] = 1.0f;
     rhi::RenderPassDesc rpd{};
     rpd.colorAttachments = &att;
     rpd.colorAttachmentCount = 1;
