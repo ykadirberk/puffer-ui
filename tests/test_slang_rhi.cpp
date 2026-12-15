@@ -59,6 +59,16 @@ bool test_backend_parsing()
     char *argv4[] = {arg0, arg5};
     REQUIRE(parse_renderer_backend(2, argv4, b, &api));
     REQUIRE(b == renderer_backend::SDL3);
+
+    char arg6[] = "--backend=webgpu";
+    char *argv5[] = {arg0, arg6};
+    REQUIRE(parse_renderer_backend(2, argv5, b, &api));
+    REQUIRE(b == renderer_backend::SLANG_RHI && api == slang_rhi_api::WGPU);
+
+    char arg7[] = "--backend=slang-webgpu";
+    char *argv6[] = {arg0, arg7};
+    REQUIRE(parse_renderer_backend(2, argv6, b, &api));
+    REQUIRE(b == renderer_backend::SLANG_RHI && api == slang_rhi_api::WGPU);
     return true;
 }
 

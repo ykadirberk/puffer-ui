@@ -109,7 +109,7 @@ bool parse_renderer_backend(int argc, char **argv, renderer_backend &backend,
             if (rhi_api) *rhi_api = slang_rhi_api::METAL;
             return true;
         }
-        if (val == "slang-wgpu" || val == "wgpu")
+        if (val == "slang-wgpu" || val == "wgpu" || val == "slang-webgpu" || val == "webgpu")
         {
             backend = renderer_backend::SLANG_RHI;
             if (rhi_api) *rhi_api = slang_rhi_api::WGPU;

@@ -34,7 +34,9 @@ option(PUFFERUI_WITH_SLANG_RHI "Build the optional SlangRHI renderer (D3D12/Vulk
 # Link-time optimization for release builds. No /fp:fast: the golden-image
 # tests compare rendered pixels across compilers, and fast-math changes
 # floating-point rounding (layout math and edge antialiasing are float).
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+if(NOT EMSCRIPTEN)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
 
 # Sanitizers (gcc/clang only): -DPUFFERUI_SANITIZERS=ON
 option(PUFFERUI_SANITIZERS "enable ASan + UBSan (non-MSVC)" OFF)
@@ -64,7 +66,11 @@ if(PUFFERUI_WITH_SDL3)
     endif()
     set(_pui_sdl_prefix "${PUFFERUI_SDL3_PREBUILT_DIR}")
     if(NOT _pui_sdl_prefix)
-      set(_pui_sdl_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/sdl3/${_pui_sdl_cfg}")
+      if(EMSCRIPTEN)
+        set(_pui_sdl_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/sdl3-wasm/${_pui_sdl_cfg}")
+      else()
+        set(_pui_sdl_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/sdl3/${_pui_sdl_cfg}")
+      endif()
     endif()
     if(EXISTS "${_pui_sdl_prefix}/cmake/SDL3Config.cmake" OR
        EXISTS "${_pui_sdl_prefix}/lib/cmake/SDL3/SDL3Config.cmake")
@@ -368,7 +374,7 @@ endforeach()
 # the headless test: the todo screen on a renderer that draws nothing (no SDL)
 pui_add_selftest_exe(pui_tut_todo_test SOURCES examples/tutorial/todo_test.cpp)
 # Chapter 12: Dear ImGui-style backend switching across SDL3, Vulkan, and SlangRHI.
-if(PUFFERUI_WITH_VULKAN AND PUFFERUI_WITH_SLANG_RHI)
+if(PUFFERUI_WITH_VULKAN AND PUFFERUI_WITH_SLANG_RHI AND NOT EMSCRIPTEN)
   pui_add_selftest_exe(pui_tut_backends MULTI SOURCES examples/tutorial/backends_manual.cpp)
 elseif(PUFFERUI_WITH_SLANG_RHI)
   pui_add_selftest_exe(pui_tut_backends SLANG_RHI SOURCES examples/tutorial/backends_manual.cpp)
@@ -376,6 +382,9 @@ elseif(PUFFERUI_WITH_VULKAN)
   pui_add_selftest_exe(pui_tut_backends VULKAN SOURCES examples/tutorial/backends_manual.cpp)
 else()
   pui_add_selftest_exe(pui_tut_backends SDL3 SOURCES examples/tutorial/backends_manual.cpp)
+endif()
+if(EMSCRIPTEN)
+  pui_configure_web_exe(pui_tut_backends)
 endif()
 
 get_property(PUFFERUI_SELFTESTS GLOBAL PROPERTY PUFFERUI_SELFTESTS)

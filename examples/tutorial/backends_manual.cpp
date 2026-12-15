@@ -9,6 +9,10 @@
 //   pui_tut_backends --backend slang-vulkan
 #include <pufferui/pufferui.h>
 #include <SDL3/SDL.h>
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,6 +37,12 @@ struct backend_choice
 };
 
 constexpr backend_choice BACKENDS[] = {
+#if defined(__EMSCRIPTEN__)
+    {"slang-wgpu", "SlangRHI · WebGPU", "Slang -> WGSL (WebGPU)", "slang-wgpu",
+     renderer_backend::SLANG_RHI, slang_rhi_api::WGPU},
+    {"sdl3", "SDL3 Renderer", "Browser 2D / WebGL Fallback", "sdl3", renderer_backend::SDL3,
+     slang_rhi_api::AUTO},
+#else
     {"sdl3", "SDL3 Renderer", "Portable 2D / Software", "sdl3", renderer_backend::SDL3,
      slang_rhi_api::AUTO},
     {"vulkan", "Native Vulkan 1.3", "HarfBuzz + Slug + Analytic", "vulkan",
@@ -41,7 +51,12 @@ constexpr backend_choice BACKENDS[] = {
      renderer_backend::SLANG_RHI, slang_rhi_api::D3D12},
     {"slang-vulkan", "SlangRHI · Vulkan", "Slang -> SPIR-V (Vulkan)", "slang-vulkan",
      renderer_backend::SLANG_RHI, slang_rhi_api::VULKAN},
+#endif
 };
+
+#if defined(__EMSCRIPTEN__)
+EM_ASYNC_JS(void, pui_web_await_frame, (), { await new Promise(requestAnimationFrame); });
+#endif
 
 struct accent_preset
 {
@@ -311,7 +326,9 @@ bool choice_is_active(const studio_state &st, const backend_choice &c)
     if (c.backend != renderer_backend::SLANG_RHI) return true;
     if (st.rhi_api == c.rhi_api) return true;
     // On Windows AUTO resolves to D3D12; on Linux AUTO resolves to Vulkan.
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    return st.rhi_api == slang_rhi_api::AUTO && c.rhi_api == slang_rhi_api::WGPU;
+#elif defined(_WIN32)
     return st.rhi_api == slang_rhi_api::AUTO && c.rhi_api == slang_rhi_api::D3D12;
 #else
     return st.rhi_api == slang_rhi_api::AUTO && c.rhi_api == slang_rhi_api::VULKAN;
@@ -322,10 +339,15 @@ const char *short_backend_label(const studio_state &st)
 {
     if (st.backend == renderer_backend::SDL3) return "SDL3 Renderer";
     if (st.backend == renderer_backend::VULKAN) return "Native Vulkan 1.3";
+    if (st.rhi_api == slang_rhi_api::WGPU) return "SlangRHI · WebGPU";
     if (st.rhi_api == slang_rhi_api::VULKAN) return "SlangRHI · Vulkan";
     if (st.rhi_api == slang_rhi_api::D3D11) return "SlangRHI · D3D11";
     if (st.rhi_api == slang_rhi_api::METAL) return "SlangRHI · Metal";
+#if defined(__EMSCRIPTEN__)
+    return "SlangRHI · WebGPU";
+#else
     return "SlangRHI · D3D12";
+#endif
 }
 
 void draw_sidebar(ui &u, rect area, studio_state &st)
@@ -962,10 +984,22 @@ struct studio_host
     bool attach(studio_state &st, i32 x, i32 y, i32 w, i32 h, bool preserve_pos)
     {
         // 1. Platform layer (SDL3 window + input) — identical for every renderer.
+#if defined(__EMSCRIPTEN__)
+        double css_w = static_cast<double>(w), css_h = static_cast<double>(h);
+        if (emscripten_get_element_css_size("#canvas", &css_w, &css_h) == EMSCRIPTEN_RESULT_SUCCESS &&
+            css_w > 64.0 && css_h > 64.0)
+        {
+            w = static_cast<i32>(css_w);
+            h = static_cast<i32>(css_h);
+        }
+        const SDL_WindowFlags win_flags =
+            SDL_WINDOW_RESIZABLE | static_cast<SDL_WindowFlags>(sdl3_window_flags_for(st.backend));
+#else
         const SDL_WindowFlags win_flags =
             SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE |
             static_cast<SDL_WindowFlags>(sdl3_window_flags_for(st.backend)) |
             (selftest ? SDL_WINDOW_HIDDEN : static_cast<SDL_WindowFlags>(0));
+#endif
         sdl_win = SDL_CreateWindow("PufferUI Backend Studio", w, h, win_flags);
         if (!sdl_win) return false;
         if (preserve_pos) SDL_SetWindowPosition(sdl_win, x, y);
@@ -1207,6 +1241,9 @@ int main(int argc, char **argv)
         }
 
         if (selftest && ++frame >= max_frames) running = false;
+#if defined(__EMSCRIPTEN__)
+        pui_web_await_frame();
+#endif
     }
 
     // 4. Reverse-order teardown: context -> surface -> renderer -> window -> SDL.

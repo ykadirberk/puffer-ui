@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PufferUI — SlangRHI WebGPU</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b101d;
+      color: #e6ecf8;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+    }
+    #status {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      background: #0b101d;
+      z-index: 10;
+      font-size: 14px;
+      text-align: center;
+      padding: 24px;
+    }
+    #status.hidden { display: none; }
+    #status .err { color: #f87171; max-width: 560px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div id="status">
+    <div id="status-text">Loading PufferUI (SlangRHI · WebGPU)…</div>
+    <div id="status-err" class="err"></div>
+  </div>
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <script>
+    const statusBox = document.getElementById('status');
+    const statusText = document.getElementById('status-text');
+    const statusErr = document.getElementById('status-err');
+
+    if (!navigator.gpu) {
+      statusText.textContent = 'WebGPU is not available in this browser.';
+      statusErr.textContent = 'Use a recent Chromium/Edge/Firefox/Safari browser with WebGPU and WebAssembly JSPI enabled.';
+    }
+
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      setStatus: function(text) {
+        if (!text) {
+          statusBox.classList.add('hidden');
+        } else {
+          statusText.textContent = text;
+        }
+      },
+      onRuntimeInitialized: function() {
+        statusBox.classList.add('hidden');
+      },
+      printErr: function(text) {
+        console.error(text);
+        if (text && (text.includes('Error') || text.includes('failed') || text.includes('WebGPU'))) {
+          statusErr.textContent = text;
+        }
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

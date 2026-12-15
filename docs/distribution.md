@@ -253,3 +253,16 @@ cmake --build out/build/x64-rhi
 cmake --build out/build/x64-rhi --target dist     # -> out/dist/pufferui-<os>-<arch>-<config>/
 python tools/package_dist.py --zip                # same, plus a .zip
 ```
+
+## 10. WebAssembly + WebGPU build
+
+PufferUI also compiles to WebAssembly using Emscripten (`5.0.6`+) and SlangRHI's
+WebGPU backend (`emdawnwebgpu` + WebAssembly JSPI, compiling Slang to WGSL):
+
+```
+python tools/build_web.py            # -> out/dist/pufferui-web-Release/ (index.html + .js + .wasm + .data)
+python tools/build_web.py --serve    # build and serve locally on http://localhost:8080
+```
+
+Serve the folder over HTTP (`python -m http.server 8080 --directory out/dist/pufferui-web-Release`)
+and open it in a browser with WebGPU and WebAssembly JSPI enabled.

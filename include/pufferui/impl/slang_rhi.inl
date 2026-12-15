@@ -107,6 +107,9 @@ inline rhi::WindowHandle sdl_window_handle(void *window)
 #elif defined(__APPLE__)
     void *nswin = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
     if (nswin) return rhi::WindowHandle::fromNSWindow(nswin);
+#elif defined(__EMSCRIPTEN__)
+    (void)props;
+    return rhi::WindowHandle::fromWGPUCanvas("#canvas");
 #elif defined(__linux__)
     void *wl_display =
         SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
@@ -640,7 +643,8 @@ struct device : render_device
         if (!frame_verts.empty() || !frame_indices.empty())
         {
             // Ensure prior GPU work finished reading the shared VB/IB before uploading new data.
-            if (queue) queue->waitOnHost();
+            // WebGPU orders queue writeBuffer ahead of submit, so skip a per-frame host stall there.
+            if (queue && dev->getDeviceType() != rhi::DeviceType::WGPU) queue->waitOnHost();
             if (!ensure_buffers(frame_verts.size(), frame_indices.size()))
             {
                 ops.clear();
