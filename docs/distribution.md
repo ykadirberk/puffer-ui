@@ -256,10 +256,14 @@ python tools/package_dist.py --zip                # same, plus a .zip
 
 ## 10. WebAssembly + WebGPU build
 
-PufferUI also compiles to WebAssembly using Emscripten (`5.0.6`+) and SlangRHI's
-WebGPU backend (`emdawnwebgpu` + WebAssembly JSPI, compiling Slang to WGSL):
+PufferUI compiles to WebAssembly using Emscripten (`5.0.6`+) and WebGPU
+(`emdawnwebgpu` + WebAssembly JSPI). Browser builds use WGSL shaders precompiled
+from Slang (`tools/gen_wgsl.py` -> `include/pufferui/impl/slang_rhi_wgsl.inl`),
+so the `.wasm` bundle does not ship `libslang-compiler` (~2.3 MB `.wasm` with
+HarfBuzz + Slug GPU vector text, analytic SDF rounded rects, and frosted glass):
 
 ```
+python tools/gen_wgsl.py             # regenerate WGSL after editing Slang shaders
 python tools/build_web.py            # -> out/dist/pufferui-web-Release/ (index.html + .js + .wasm + .data)
 python tools/build_web.py --serve    # build and serve locally on http://localhost:8080
 ```

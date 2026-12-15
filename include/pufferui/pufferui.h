@@ -4075,8 +4075,12 @@ i32 violation_count(context *c);
 #include <SDL3/SDL.h>
 #endif
 #if defined(PUFFERUI_ENABLE_SLANG_RHI)
+#if defined(__EMSCRIPTEN__)
+#include <webgpu/webgpu.h>
+#else
 #include <slang-rhi.h>
 #include <slang-rhi/shader-cursor.h>
+#endif
 #endif
 #if defined(PUFFERUI_ENABLE_VULKAN)
 #include "impl/vulkan_native.inl"
@@ -4146,6 +4150,8 @@ namespace pui
 #include "impl/sdl3.inl"
 #include "impl/sdl3_vulkan_host.inl"
 #include "impl/slang_rhi.inl"
+#include "impl/slang_rhi_wgsl.inl"
+#include "impl/slang_rhi_webgpu.inl"
 #include "impl/backend_switch.inl"
 } // namespace pui
 #undef PUI_VK_INTEGER_SIMD

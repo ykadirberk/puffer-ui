@@ -9,30 +9,34 @@ if(PUFFERUI_WITH_SLANG_RHI)
   endif()
   option(PUFFERUI_SLANG_RHI_WGPU "Enable SlangRHI WebGPU backend (ON by default for Emscripten)" ${_pui_wgpu_default})
 
-  set(SLANG_RHI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_BUILD_TESTS_WITH_GLFW OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_INSTALL OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_CUDA OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_OPTIX OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_NVAPI OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_WGPU ${PUFFERUI_SLANG_RHI_WGPU} CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_CPU OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_ENABLE_AFTERMATH OFF CACHE BOOL "" FORCE)
-  set(SLANG_RHI_BINARY_DIR "${CMAKE_BINARY_DIR}/$<CONFIGURATION>" CACHE PATH "" FORCE)
+  if(NOT EMSCRIPTEN)
+    set(SLANG_RHI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_BUILD_TESTS_WITH_GLFW OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_INSTALL OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_CUDA OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_OPTIX OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_NVAPI OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_WGPU ${PUFFERUI_SLANG_RHI_WGPU} CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_CPU OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_ENABLE_AFTERMATH OFF CACHE BOOL "" FORCE)
+    set(SLANG_RHI_BINARY_DIR "${CMAKE_BINARY_DIR}/$<CONFIGURATION>" CACHE PATH "" FORCE)
 
-  set(_pui_rhi_local "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/slang-rhi-src")
-  if(EXISTS "${_pui_rhi_local}/CMakeLists.txt")
-    message(STATUS "PufferUI: using local SlangRHI source at ${_pui_rhi_local}")
-    add_subdirectory("${_pui_rhi_local}" "${CMAKE_BINARY_DIR}/_deps/pufferui_slang_rhi-build" EXCLUDE_FROM_ALL)
+    set(_pui_rhi_local "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/slang-rhi-src")
+    if(EXISTS "${_pui_rhi_local}/CMakeLists.txt")
+      message(STATUS "PufferUI: using local SlangRHI source at ${_pui_rhi_local}")
+      add_subdirectory("${_pui_rhi_local}" "${CMAKE_BINARY_DIR}/_deps/pufferui_slang_rhi-build" EXCLUDE_FROM_ALL)
+    else()
+      include(FetchContent)
+      FetchContent_Declare(pufferui_slang_rhi
+        GIT_REPOSITORY https://github.com/shader-slang/slang-rhi.git
+        GIT_TAG 3cee449353151df9b8c914922dc1713ad69bda6b
+        GIT_SHALLOW TRUE)
+      FetchContent_MakeAvailable(pufferui_slang_rhi)
+    endif()
   else()
-    include(FetchContent)
-    FetchContent_Declare(pufferui_slang_rhi
-      GIT_REPOSITORY https://github.com/shader-slang/slang-rhi.git
-      GIT_TAG 3cee449353151df9b8c914922dc1713ad69bda6b
-      GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(pufferui_slang_rhi)
+    message(STATUS "PufferUI: Emscripten WebGPU uses precompiled WGSL (slang_rhi_webgpu.inl; no libslang-compiler)")
   endif()
 
   if(PUFFERUI_WITH_SDL3)
@@ -41,14 +45,16 @@ if(PUFFERUI_WITH_SLANG_RHI)
     pui_add_library(pufferui_slang_rhi)
   endif()
   target_compile_definitions(pufferui_slang_rhi PUBLIC PUFFERUI_ENABLE_SLANG_RHI)
-  target_link_libraries(pufferui_slang_rhi PUBLIC slang-rhi slang)
+  if(NOT EMSCRIPTEN)
+    target_link_libraries(pufferui_slang_rhi PUBLIC slang-rhi slang)
+  endif()
   if(PUFFERUI_WITH_HARFBUZZ)
     target_compile_definitions(pufferui_slang_rhi PUBLIC PUFFERUI_ENABLE_HARFBUZZ)
     target_link_libraries(pufferui_slang_rhi PUBLIC
       $<BUILD_INTERFACE:harfbuzz-gpu> $<INSTALL_INTERFACE:harfbuzz::harfbuzz-gpu>)
   endif()
   if(EMSCRIPTEN)
-    target_compile_options(pufferui_slang_rhi PUBLIC "--use-port=emdawnwebgpu" "-fwasm-exceptions")
+    target_compile_options(pufferui_slang_rhi PUBLIC "--use-port=emdawnwebgpu")
   elseif(TARGET slang-rhi-copy-files)
     add_dependencies(pufferui_slang_rhi slang-rhi-copy-files)
   endif()
@@ -76,7 +82,7 @@ if(PUFFERUI_WITH_SLANG_RHI)
 endif()
 
 # Configure an Emscripten WebAssembly executable with WebGPU (emdawnwebgpu),
-# JSPI (required by SlangRHI's async WebGPU waits), and preloaded bundled fonts.
+# JSPI (for async WebGPU init + frame pacing), and preloaded bundled fonts.
 function(pui_configure_web_exe name)
   if(NOT EMSCRIPTEN)
     return()
@@ -84,16 +90,14 @@ function(pui_configure_web_exe name)
   set(_shell "${CMAKE_CURRENT_SOURCE_DIR}/examples/web/index.html")
   set_target_properties(${name} PROPERTIES SUFFIX ".html")
   target_compile_definitions(${name} PRIVATE PUFFERUI_ASSET_DIR="/assets")
-  target_compile_options(${name} PRIVATE "-fwasm-exceptions")
   target_link_options(${name} PRIVATE
     "--use-port=emdawnwebgpu"
     "-sALLOW_MEMORY_GROWTH=1"
-    "-sINITIAL_MEMORY=67108864"
-    "-fwasm-exceptions"
-    "--export=__cpp_exception"
+    "-sINITIAL_MEMORY=33554432"
     "-sJSPI"
     "SHELL:--shell-file \"${_shell}\""
-    "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts@/assets/fonts\""
+    "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/DejaVuSans.ttf@/assets/fonts/DejaVuSans.ttf\""
+    "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/DejaVuSans-Bold.ttf@/assets/fonts/DejaVuSans-Bold.ttf\""
   )
   set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS "${_shell}")
 endfunction()

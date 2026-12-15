@@ -2,7 +2,7 @@
 // Included by pufferui.h inside `namespace pui` when PUFFERUI_IMPLEMENTATION is
 // defined; never include it directly. Supports D3D12, Vulkan, D3D11, Metal,
 // WebGPU and CPU through SlangRHI while keeping the core header SDK-free.
-#if defined(PUFFERUI_ENABLE_SLANG_RHI)
+#if defined(PUFFERUI_ENABLE_SLANG_RHI) && !defined(__EMSCRIPTEN__)
 namespace rhi_detail
 {
 static constexpr const char *SLANG_MESH_SHADER = R"slang(
@@ -1934,7 +1934,7 @@ bool slang_rhi_wait_idle(render_device *d)
     dev->flush();
     return SLANG_SUCCEEDED(dev->queue->waitOnHost());
 }
-#else
+#elif !defined(PUFFERUI_ENABLE_SLANG_RHI)
 render_device *create_slang_rhi_device(const slang_rhi_device_opts &)
 {
     return nullptr;
