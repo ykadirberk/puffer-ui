@@ -100,6 +100,14 @@ struct pipeline_entry
     WGPURenderPipeline pipe = nullptr;
 };
 
+struct mesh_bg_entry
+{
+    WGPUBuffer inv_buf = nullptr;
+    texture *sample = nullptr;
+    bool linear = false;
+    WGPUBindGroup bg = nullptr;
+};
+
 struct draw_op
 {
     enum class kind : u8
@@ -206,6 +214,7 @@ struct device : render_device
     WGPUBuffer present_inv_buf = nullptr;
 
     std::vector<pipeline_entry> pipelines;
+    std::vector<mesh_bg_entry> mesh_bgs;
     std::vector<texture *> textures;
     std::vector<surface *> surfaces;
     texture *white = nullptr;
@@ -544,6 +553,9 @@ struct device : render_device
         for (auto &pe : pipelines)
             if (pe.pipe) wgpuRenderPipelineRelease(pe.pipe);
         pipelines.clear();
+        for (auto &be : mesh_bgs)
+            if (be.bg) wgpuBindGroupRelease(be.bg);
+        mesh_bgs.clear();
         for (auto &sl : slots) sl.release();
         if (present_inv_buf) wgpuBufferRelease(present_inv_buf);
         if (present_vb) wgpuBufferRelease(present_vb);
@@ -834,6 +846,19 @@ struct device : render_device
         flush();
         wait_on_host();
         if (current_target_ == t) current_target_ = nullptr;
+        for (usize i = 0; i < mesh_bgs.size();)
+        {
+            if (mesh_bgs[i].sample == t || (t->inv_buf && mesh_bgs[i].inv_buf == t->inv_buf))
+            {
+                if (mesh_bgs[i].bg) wgpuBindGroupRelease(mesh_bgs[i].bg);
+                mesh_bgs[i] = mesh_bgs.back();
+                mesh_bgs.pop_back();
+            }
+            else
+            {
+                ++i;
+            }
+        }
         for (usize i = 0; i < textures.size(); ++i)
         {
             if (textures[i] == t)
@@ -842,6 +867,8 @@ struct device : render_device
                 break;
             }
         }
+        if (t->handle) wgpuTextureDestroy(t->handle);
+        if (t->inv_buf) wgpuBufferDestroy(t->inv_buf);
         delete t;
     }
 
@@ -1095,8 +1122,12 @@ struct device : render_device
         ops.clear();
     }
 
-    WGPUBindGroup make_mesh_bg(WGPUBuffer inv_buf, WGPUTextureView view, bool linear)
+    WGPUBindGroup get_mesh_bg(WGPUBuffer inv_buf, texture *sample, bool linear)
     {
+        if (!inv_buf || !sample || !sample->view) return nullptr;
+        for (const auto &e : mesh_bgs)
+            if (e.inv_buf == inv_buf && e.sample == sample && e.linear == linear) return e.bg;
+
         WGPUBindGroupEntry e[3]{
             WGPU_BIND_GROUP_ENTRY_INIT,
             WGPU_BIND_GROUP_ENTRY_INIT,
@@ -1106,15 +1137,19 @@ struct device : render_device
         e[0].buffer = inv_buf;
         e[0].size = 16;
         e[1].binding = 1;
-        e[1].textureView = view;
+        e[1].textureView = sample->view;
         e[2].binding = 2;
         e[2].sampler = linear ? linear_sampler : nearest_sampler;
 
         WGPUBindGroupDescriptor bgd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+        bgd.label = wgpu_str("pui_mesh_bg");
         bgd.layout = mesh_bgl;
         bgd.entryCount = 3;
         bgd.entries = e;
-        return wgpuDeviceCreateBindGroup(dev, &bgd);
+        WGPUBindGroup bg = wgpuDeviceCreateBindGroup(dev, &bgd);
+        if (!bg) return nullptr;
+        mesh_bgs.push_back({inv_buf, sample, linear, bg});
+        return bg;
     }
 
     void flush()
@@ -1300,7 +1335,7 @@ struct device : render_device
                 WGPURenderPipeline pipe = get_pipeline(
                     op.target->format, op.blend ? pipe_kind::MESH_BLEND : pipe_kind::MESH_OPAQUE);
                 if (!pipe) continue;
-                WGPUBindGroup bg = make_mesh_bg(op.target->inv_buf, op.sample->view, op.linear);
+                WGPUBindGroup bg = get_mesh_bg(op.target->inv_buf, op.sample, op.linear);
                 if (!bg) continue;
                 wgpuRenderPassEncoderSetPipeline(pass, pipe);
                 wgpuRenderPassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
@@ -1309,7 +1344,6 @@ struct device : render_device
                                                     WGPU_WHOLE_SIZE);
                 wgpuRenderPassEncoderDrawIndexed(pass, op.index_count, 1, op.index_base,
                                                  static_cast<int32_t>(op.vertex_base), 0);
-                wgpuBindGroupRelease(bg);
             }
             else if (op.op == draw_op::kind::DRAW_ROUNDED)
             {
@@ -1768,7 +1802,7 @@ inline void surface::present()
             if (WGPURenderPipeline pipe = dev->get_pipeline(format, pipe_kind::MESH_OPAQUE))
             {
                 if (WGPUBindGroup bg =
-                        dev->make_mesh_bg(dev->present_inv_buf, scene->view, false))
+                        dev->get_mesh_bg(dev->present_inv_buf, scene, false))
                 {
                     wgpuRenderPassEncoderSetViewport(pass, 0.0f, 0.0f, static_cast<f32>(width),
                                                      static_cast<f32>(height), 0.0f, 1.0f);
@@ -1781,7 +1815,6 @@ inline void surface::present()
                     wgpuRenderPassEncoderSetIndexBuffer(
                         pass, dev->present_ib, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
                     wgpuRenderPassEncoderDrawIndexed(pass, 6, 1, 0, 0, 0);
-                    wgpuBindGroupRelease(bg);
                 }
             }
             wgpuRenderPassEncoderEnd(pass);
