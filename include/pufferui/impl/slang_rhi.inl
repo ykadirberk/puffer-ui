@@ -18,7 +18,7 @@ struct VsOut
     float2 uv  : TEXCOORD0;
     float4 col : COLOR0;
 };
-float2 invSize;
+uniform float2 invSize;
 Texture2D<float4> tex;
 SamplerState samp;
 
@@ -46,12 +46,12 @@ struct RoundedIn
 {
     float4 bounds   : TEXCOORD0;
     float4 radii    : TEXCOORD1;
-    float4 tl       : COLOR0;
-    float4 tr       : COLOR1;
-    float4 br       : COLOR2;
-    float4 bl       : COLOR3;
-    float4 underlay : COLOR4;
-    uint   gradient : TEXCOORD2;
+    float4 tl       : TEXCOORD2;
+    float4 tr       : TEXCOORD3;
+    float4 br       : TEXCOORD4;
+    float4 bl       : TEXCOORD5;
+    float4 underlay : TEXCOORD6;
+    uint   gradient : TEXCOORD7;
 };
 struct RoundedOut
 {
@@ -59,14 +59,14 @@ struct RoundedOut
     float2 localPos : TEXCOORD0;
     nointerpolation float2 size     : TEXCOORD1;
     nointerpolation float4 radii    : TEXCOORD2;
-    nointerpolation float4 tl       : COLOR0;
-    nointerpolation float4 tr       : COLOR1;
-    nointerpolation float4 br       : COLOR2;
-    nointerpolation float4 bl       : COLOR3;
-    nointerpolation float4 underlay : COLOR4;
-    nointerpolation uint   gradient : TEXCOORD3;
+    nointerpolation float4 tl       : TEXCOORD3;
+    nointerpolation float4 tr       : TEXCOORD4;
+    nointerpolation float4 br       : TEXCOORD5;
+    nointerpolation float4 bl       : TEXCOORD6;
+    nointerpolation float4 underlay : TEXCOORD7;
+    nointerpolation uint   gradient : TEXCOORD8;
 };
-float2 invSize;
+uniform float2 invSize;
 
 [shader("vertex")]
 RoundedOut vs_rounded(RoundedIn v, uint vid : SV_VertexID)
@@ -128,17 +128,17 @@ struct SlugIn
 {
     float4 bounds   : TEXCOORD0;
     float4 params   : TEXCOORD1;
-    float4 tint     : COLOR0;
-    uint   location : TEXCOORD2;
+    float4 tint     : TEXCOORD2;
+    uint   location : TEXCOORD3;
 };
 struct SlugOut
 {
     float4 pos      : SV_Position;
     nointerpolation float4 params   : TEXCOORD0;
-    nointerpolation float4 tint     : COLOR0;
-    nointerpolation uint   location : TEXCOORD1;
+    nointerpolation float4 tint     : TEXCOORD1;
+    nointerpolation uint   location : TEXCOORD2;
 };
-float2 invSize;
+uniform float2 invSize;
 StructuredBuffer<uint2> slugAtlas;
 
 static const float HB_GPU_INV_UNITS = 0.25;
@@ -695,15 +695,15 @@ struct device : render_device
             rhi::InputElementDesc relems[] = {
                 {"TEXCOORD", 0, rhi::Format::RGBA32Float, offsetof(rounded_instance, area), 0},
                 {"TEXCOORD", 1, rhi::Format::RGBA32Float, offsetof(rounded_instance, radii), 0},
-                {"COLOR", 0, rhi::Format::RGBA8Unorm, offsetof(rounded_instance, shades), 0},
-                {"COLOR", 1, rhi::Format::RGBA8Unorm,
+                {"TEXCOORD", 2, rhi::Format::RGBA8Unorm, offsetof(rounded_instance, shades), 0},
+                {"TEXCOORD", 3, rhi::Format::RGBA8Unorm,
                  offsetof(rounded_instance, shades) + sizeof(color), 0},
-                {"COLOR", 2, rhi::Format::RGBA8Unorm,
+                {"TEXCOORD", 4, rhi::Format::RGBA8Unorm,
                  offsetof(rounded_instance, shades) + 2 * sizeof(color), 0},
-                {"COLOR", 3, rhi::Format::RGBA8Unorm,
+                {"TEXCOORD", 5, rhi::Format::RGBA8Unorm,
                  offsetof(rounded_instance, shades) + 3 * sizeof(color), 0},
-                {"COLOR", 4, rhi::Format::RGBA8Unorm, offsetof(rounded_instance, underlay), 0},
-                {"TEXCOORD", 2, rhi::Format::R32Uint, offsetof(rounded_instance, gradient), 0},
+                {"TEXCOORD", 6, rhi::Format::RGBA8Unorm, offsetof(rounded_instance, underlay), 0},
+                {"TEXCOORD", 7, rhi::Format::R32Uint, offsetof(rounded_instance, gradient), 0},
             };
             rhi::InputLayoutDesc rlayout{};
             rlayout.inputElements = relems;
@@ -724,8 +724,8 @@ struct device : render_device
             rhi::InputElementDesc selems[] = {
                 {"TEXCOORD", 0, rhi::Format::RGBA32Float, offsetof(glyph_instance, x0), 0},
                 {"TEXCOORD", 1, rhi::Format::RGBA32Float, offsetof(glyph_instance, bx), 0},
-                {"COLOR", 0, rhi::Format::RGBA32Float, offsetof(glyph_instance, r), 0},
-                {"TEXCOORD", 2, rhi::Format::R32Uint, offsetof(glyph_instance, location), 0},
+                {"TEXCOORD", 2, rhi::Format::RGBA32Float, offsetof(glyph_instance, r), 0},
+                {"TEXCOORD", 3, rhi::Format::R32Uint, offsetof(glyph_instance, location), 0},
             };
             rhi::InputLayoutDesc slayout{};
             slayout.inputElements = selems;
