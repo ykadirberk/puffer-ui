@@ -38,7 +38,7 @@ struct backend_choice
 
 constexpr backend_choice BACKENDS[] = {
 #if defined(__EMSCRIPTEN__)
-    {"slang-wgpu", "SlangRHI · WebGPU", "Slang -> WGSL (WebGPU)", "slang-wgpu",
+    {"slang-wgpu", "SlangRHI · WebGPU", "WGSL · HarfBuzz + Slug + Analytic", "slang-wgpu",
      renderer_backend::SLANG_RHI, slang_rhi_api::WGPU},
     {"sdl3", "SDL3 Renderer", "Browser 2D / WebGL Fallback", "sdl3", renderer_backend::SDL3,
      slang_rhi_api::AUTO},
@@ -47,9 +47,9 @@ constexpr backend_choice BACKENDS[] = {
      slang_rhi_api::AUTO},
     {"vulkan", "Native Vulkan 1.3", "HarfBuzz + Slug + Analytic", "vulkan",
      renderer_backend::VULKAN, slang_rhi_api::AUTO},
-    {"slang-d3d12", "SlangRHI · D3D12", "Slang -> DXIL (Direct3D 12)", "slang-d3d12",
+    {"slang-d3d12", "SlangRHI · D3D12", "DXIL · HarfBuzz + Slug + Analytic", "slang-d3d12",
      renderer_backend::SLANG_RHI, slang_rhi_api::D3D12},
-    {"slang-vulkan", "SlangRHI · Vulkan", "Slang -> SPIR-V (Vulkan)", "slang-vulkan",
+    {"slang-vulkan", "SlangRHI · Vulkan", "SPIR-V · HarfBuzz + Slug + Analytic", "slang-vulkan",
      renderer_backend::SLANG_RHI, slang_rhi_api::VULKAN},
 #endif
 };

@@ -190,6 +190,45 @@ bool test_api_offscreen(slang_rhi_api api, bool required)
     REQUIRE(approx(pixel(32, 32)[0], 255, 3) && approx(pixel(32, 32)[1], 255, 3) &&
             approx(pixel(32, 32)[2], 0, 3));
 
+    // 3. Analytic SDF rounded rect, 4-corner gradient, and HarfBuzz Slug GPU text.
+    const font_handle font = load_font(ctx, PUFFERUI_ASSET_DIR "/fonts/DejaVuSans.ttf");
+    begin_frame(ctx, *win, 2.0 / 60.0, 1.0 / 60.0);
+    {
+        ui u(ctx);
+        u.draw_rect(rect::make(0, 0, 160, 120), color{12, 16, 24, 255});
+        // Solid analytic rounded rect at [10..70, 10..50], radius 14.
+        u.draw_rounded_rect(rect::make(10, 10, 60, 40), color{40, 180, 240, 255}, 14.0f);
+        // 4-corner analytic rounded gradient at [80..150, 10..50], radius 10.
+        u.draw_rounded_gradient({rect::make(80, 10, 70, 40), 10.0f, color{255, 0, 0, 255},
+                                 color{0, 255, 0, 255}, color{0, 0, 255, 255},
+                                 color{255, 255, 0, 255}});
+        if (font != FONT_INVALID)
+        {
+            auto ts = u.text_style(22.0f, font);
+            u.text(rect::make(10, 62, 140, 44), "Hello fi", color{255, 255, 255, 255}, ALIGN_LEFT);
+        }
+    }
+    end_frame(ctx);
+    REQUIRE(violation_count(ctx) == 0);
+    REQUIRE(dev->read_pixels(surf->scene_target(), 0, 0, 160, 120, px.data()));
+
+    // Inside analytic rounded rect is cyan; outside its top-left rounded corner stays background.
+    REQUIRE(approx(pixel(40, 30)[0], 40, 3) && approx(pixel(40, 30)[1], 180, 3) &&
+            approx(pixel(40, 30)[2], 240, 3));
+    REQUIRE(approx(pixel(11, 11)[0], 12, 3) && approx(pixel(11, 11)[1], 16, 3) &&
+            approx(pixel(11, 11)[2], 24, 3));
+    // Analytic 4-corner gradient: left-top is reddish, right-top is greenish.
+    REQUIRE(pixel(90, 20)[0] > 150 && pixel(140, 20)[1] > 150);
+    // HarfBuzz + Slug GPU text produced bright foreground pixels in the text band.
+    if (font != FONT_INVALID)
+    {
+        i32 lit = 0;
+        for (i32 y = 62; y < 104; ++y)
+            for (i32 x = 10; x < 145; ++x)
+                if (pixel(x, y)[0] > 180 && pixel(x, y)[1] > 180 && pixel(x, y)[2] > 180) ++lit;
+        REQUIRE(lit > 40);
+    }
+
     dev->destroy_texture(tex);
     destroy_context(ctx);
     dev->destroy_surface(surf);

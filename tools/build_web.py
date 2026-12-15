@@ -93,7 +93,7 @@ def main() -> int:
         f"-DCMAKE_BUILD_TYPE={cfg}",
         "-DPUFFERUI_WITH_SDL3=ON",
         "-DPUFFERUI_WITH_VULKAN=OFF",
-        "-DPUFFERUI_WITH_HARFBUZZ=OFF",
+        "-DPUFFERUI_WITH_HARFBUZZ=ON",
         "-DPUFFERUI_WITH_SLANG_RHI=ON",
         "-DPUFFERUI_SLANG_RHI_WGPU=ON",
         "-DPUFFERUI_BUILD_TESTS=OFF",
@@ -109,8 +109,6 @@ def main() -> int:
     if not out_bin.is_dir():
         out_bin = build_dir
     dist_dir = ROOT / "out" / "dist" / f"pufferui-web-{cfg}"
-    if dist_dir.exists():
-        shutil.rmtree(dist_dir)
     dist_dir.mkdir(parents=True, exist_ok=True)
 
     copied = []

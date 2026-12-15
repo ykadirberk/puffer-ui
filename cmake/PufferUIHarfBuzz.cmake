@@ -1,7 +1,11 @@
 # Optional shaping and analytic GPU outlines (vendored under vendored/harfbuzz).
-# Vulkan defaults include shaping/Slug. Core/SDL and an explicit OFF remain
-# independent and neither build nor link this dependency.
-option(PUFFERUI_WITH_HARFBUZZ "Build HarfBuzz shaping and Slug GPU text support" ${PUFFERUI_WITH_VULKAN})
+# Vulkan and SlangRHI defaults include shaping/Slug. Core/SDL and an explicit OFF
+# remain independent and neither build nor link this dependency.
+set(_pui_hb_default OFF)
+if(PUFFERUI_WITH_VULKAN OR PUFFERUI_WITH_SLANG_RHI)
+  set(_pui_hb_default ON)
+endif()
+option(PUFFERUI_WITH_HARFBUZZ "Build HarfBuzz shaping and Slug GPU text support" ${_pui_hb_default})
 option(PUFFERUI_USE_PREBUILT_HARFBUZZ "Reuse prebuilt HarfBuzz from out/deps/harfbuzz/<Config> when present" ON)
 set(PUFFERUI_HARFBUZZ_PREBUILT_DIR "" CACHE PATH "Override path to a prebuilt HarfBuzz install prefix")
 
@@ -14,7 +18,11 @@ if(PUFFERUI_WITH_HARFBUZZ)
     endif()
     set(_pui_hb_prefix "${PUFFERUI_HARFBUZZ_PREBUILT_DIR}")
     if(NOT _pui_hb_prefix)
-      set(_pui_hb_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/harfbuzz/${_pui_hb_cfg}")
+      if(EMSCRIPTEN)
+        set(_pui_hb_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/harfbuzz-wasm/${_pui_hb_cfg}")
+      else()
+        set(_pui_hb_prefix "${CMAKE_CURRENT_SOURCE_DIR}/out/deps/harfbuzz/${_pui_hb_cfg}")
+      endif()
     endif()
     if(EXISTS "${_pui_hb_prefix}/lib/cmake/harfbuzz/harfbuzzConfig.cmake" OR
        EXISTS "${_pui_hb_prefix}/cmake/harfbuzzConfig.cmake")
